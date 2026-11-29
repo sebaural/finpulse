@@ -43,6 +43,35 @@ function buildPulseEntry(row: PulseRow): string {
   );
 }
 
+// A /topics/{topic} hub is submitted once it holds at least this many
+// articles — a one-article hub is a thin page that duplicates its article.
+const MIN_TOPIC_HUB_ARTICLES = 2;
+
+function buildTopicHubEntries(rows: TopicArticleRow[]): string {
+  const hubs = new Map<string, { count: number; lastmod: Date }>();
+  for (const row of rows) {
+    if (!row.topic) continue;
+    const hub = hubs.get(row.topic.slug);
+    if (!hub) hubs.set(row.topic.slug, { count: 1, lastmod: row.updatedAt });
+    else {
+      hub.count += 1;
+      if (row.updatedAt > hub.lastmod) hub.lastmod = row.updatedAt;
+    }
+  }
+  return [...hubs]
+    .filter(([, hub]) => hub.count >= MIN_TOPIC_HUB_ARTICLES)
+    .map(
+      ([slug, hub]) =>
+        `  <url>\n` +
+        `    <loc>${SITE_URL}/topics/${slug}</loc>\n` +
+        `    <lastmod>${hub.lastmod.toISOString()}</lastmod>\n` +
+        `    <changefreq>daily</changefreq>\n` +
+        `    <priority>0.8</priority>\n` +
+        `  </url>\n`,
+    )
+    .join('');
+}
+
 function buildTopicEntry(row: TopicArticleRow): string {
   if (!row.topic || !row.slug) return '';
   const loc = `${SITE_URL}/topics/${row.topic.slug}/${row.slug}`;
@@ -162,6 +191,7 @@ export async function GET() {
   xml += marketDistinct.map((r) => buildEntry('markets', r)).join('');
   xml += techDistinct.map((r) => buildEntry('tech', r)).join('');
   xml += pulse.map(buildPulseEntry).join('');
+  xml += buildTopicHubEntries(topicRows);
   xml += topicRows.map(buildTopicEntry).join('');
   xml += `</urlset>`;
 

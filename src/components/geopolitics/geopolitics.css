@@ -90,9 +90,11 @@
 .geo-tagline {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
-  font-size: 15px;
-  color: var(--muted);
+  font-size: 20px;
+  color: var(--bloomberg);
   margin-top: 10px;
+  opacity: 0.8;
+  font-weight: 700;
 }
 .geo-statusbar {
   display: inline-flex;

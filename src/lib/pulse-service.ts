@@ -6,6 +6,13 @@ import { notifyBing } from '@/lib/indexnow';
 import type { RawStory } from '@/lib/overview-ingest';
 import { PULSE_CATEGORIES, PULSE_SLUGS } from '@/lib/pulse-categories';
 import { fetchPulseStoriesByCategory, pulseSourceKey, rankPulseClusters } from '@/lib/pulse-ingest';
+import {
+  buildNoveltyIndex,
+  NOVELTY_WINDOW_DAYS,
+  pickNovelCluster,
+  type NoveltyIndex,
+  type PulseHistoryItem,
+} from '@/lib/pulse-novelty';
 import { assertPulseQuality } from '@/lib/pulse-quality';
 import { extractJson, generateWithRunpod, RUNPOD_MODEL } from '@/lib/runpod';
 import { canonicalizeSlug, isSlugTakenAcrossVerticals } from '@/lib/summary-pipeline';
@@ -362,12 +369,26 @@ const MAX_TOTAL_STORIES = 8;
 // budget — too low and the JSON is cut off mid-object.
 const PULSE_MAX_TOKENS = 3000;
 
+// Earlier Pulse article the new one continues (same storyline, new outlets).
+export interface PulsePreviousArticle {
+  pulseSlug: string;
+  articleSlug: string;
+  title: string;
+  summary: string | null;
+}
+
 export interface PulseJobPayload {
   pulseSlug: PulseSlug;
   sourceId: string;
   primary: RawStory[];
   context: RawStory[];
+  // Optional so jobs enqueued before these fields existed still process.
+  previous?: PulsePreviousArticle | null;
+  recentTitles?: string[];
 }
+
+// How many recent headlines (all categories) the prompt is told not to repeat.
+const RECENT_TITLES_IN_PROMPT = 12;
 
 interface PulseUsedSources {
   slugs: Set<string>;
@@ -406,16 +427,80 @@ async function loadUsedSources(pulseSlug: PulseSlug): Promise<PulseUsedSources |
   return used;
 }
 
+interface PulseHistoryRow {
+  pulseSlug: string;
+  articleSlug: string;
+  title: string;
+  summary: string | null;
+  publishedAt: Date | null;
+  createdAt: Date;
+  raw: unknown;
+}
+
+// The last NOVELTY_WINDOW_DAYS of Pulse coverage across ALL categories,
+// newest first — what a new article must not repeat (see pulse-novelty.ts).
+async function loadPulseHistory(): Promise<PulseHistoryItem[]> {
+  const pulseArticle = getPulseDelegate();
+  if (!pulseArticle) return [];
+  const since = new Date(Date.now() - NOVELTY_WINDOW_DAYS * 24 * 3600_000);
+  const rows = await pulseArticle.findMany<PulseHistoryRow>({
+    where: { createdAt: { gte: since } },
+    select: {
+      pulseSlug: true,
+      articleSlug: true,
+      title: true,
+      summary: true,
+      publishedAt: true,
+      createdAt: true,
+      raw: true,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  return rows.map((row) => {
+    const raw = row.raw as Record<string, unknown> | null;
+    const sources = Array.isArray(raw?.sources) ? raw.sources : [];
+    const sourceTitle = (sources[0] as { title?: unknown } | undefined)?.title;
+    return {
+      pulseSlug: row.pulseSlug,
+      articleSlug: row.articleSlug,
+      title: row.title,
+      summary: row.summary,
+      topic: typeof raw?.topic === 'string' ? raw.topic : null,
+      sourceTitle: typeof sourceTitle === 'string' ? sourceTitle : null,
+      publishedAt: row.publishedAt ?? row.createdAt,
+    };
+  });
+}
+
 function selectPulseJob(
   pulseSlug: PulseSlug,
   stories: RawStory[],
   used: PulseUsedSources,
+  novelty: NoveltyIndex,
+  recentTitles: string[],
 ): PulseJobPayload | null {
   const fresh = rankPulseClusters(stories, pulseSlug).filter(
     (c) => !c.members.some((m) => used.sourceKeys.has(pulseSourceKey(m.url))),
   );
-  const [top, ...rest] = fresh;
-  if (!top) return null;
+  // Fresh URLs aren't enough: an ongoing event returns from new outlets every
+  // day. Prefer the best-ranked cluster that isn't a recent repeat; a related
+  // one is still written, but as a follow-up that must add what's new.
+  const pick = pickNovelCluster(fresh, (c) => c.representative.title, novelty);
+  if (!pick) return null;
+  const { cluster: top, rest, previous } = pick;
+
+  for (const s of pick.skipped) {
+    console.log(
+      `[pulse-service] ${pulseSlug}: skipped repeat cluster "${s.headline}" ` +
+        `(overlap ${s.score.toFixed(2)} vs "${s.match?.articleSlug || s.match?.title}")`,
+    );
+  }
+  if (previous) {
+    console.log(
+      `[pulse-service] ${pulseSlug}: follow-up to "${previous.articleSlug ? `${previous.pulseSlug}/${previous.articleSlug}` : previous.title}" ` +
+        `(overlap ${pick.score.toFixed(2)})`,
+    );
+  }
 
   const primary = [
     top.representative,
@@ -426,7 +511,21 @@ function selectPulseJob(
     .map((c) => c.representative)
     .slice(0, Math.max(0, MAX_TOTAL_STORIES - primary.length));
 
-  return { pulseSlug, sourceId: pulseSourceKey(top.representative.url), primary, context };
+  return {
+    pulseSlug,
+    sourceId: pulseSourceKey(top.representative.url),
+    primary,
+    context,
+    previous: previous
+      ? {
+          pulseSlug: previous.pulseSlug,
+          articleSlug: previous.articleSlug,
+          title: previous.title,
+          summary: previous.summary,
+        }
+      : null,
+    recentTitles,
+  };
 }
 
 // VERCEL_URL (injected by Vercel, no protocol) targets this exact deployment;
@@ -443,19 +542,58 @@ export async function enqueuePulseCategories(): Promise<
   const storiesBySlug = await fetchPulseStoriesByCategory();
   const base = selfBaseUrl();
 
+  let history: PulseHistoryItem[] = [];
+  try {
+    history = await loadPulseHistory();
+  } catch (err) {
+    // Novelty is a preference, not a precondition: without history, selection
+    // falls back to plain ranking rather than skipping the day.
+    console.error('[pulse-service] failed to load pulse history for novelty ranking', err);
+  }
+  const novelty = buildNoveltyIndex(history);
+  const recentTitles = history.slice(0, RECENT_TITLES_IN_PROMPT).map((h) => h.title);
+
+  // Select sequentially (cheap, no LLM) so each pick enters the novelty index
+  // before the next category chooses — two categories must not cover the same
+  // event on the same day. Publishing then fans out in parallel.
+  const selections: [PulseSlug, PulseJobPayload | { reason: string }][] = [];
+  for (const pulseSlug of PULSE_SLUGS) {
+    const stories = storiesBySlug[pulseSlug];
+    try {
+      const used = await loadUsedSources(pulseSlug);
+      if (!used) {
+        selections.push([pulseSlug, { reason: 'db unavailable' }]);
+        continue;
+      }
+      const job = selectPulseJob(pulseSlug, stories, used, novelty, recentTitles);
+      if (!job) {
+        console.warn(`[pulse-service] ${pulseSlug}: no fresh sources (${stories.length} stories)`);
+        selections.push([pulseSlug, { reason: 'no fresh sources' }]);
+        continue;
+      }
+      novelty.add({
+        pulseSlug,
+        articleSlug: '',
+        title: job.primary[0].title,
+        summary: null,
+        topic: null,
+        sourceTitle: null,
+        publishedAt: new Date(),
+      });
+      selections.push([pulseSlug, job]);
+    } catch (err) {
+      console.error(`[pulse-service] ${pulseSlug}: selection failed`, err);
+      selections.push([pulseSlug, { reason: 'enqueue failed' }]);
+    }
+  }
+
   const entries = await Promise.all(
-    PULSE_SLUGS.map(async (pulseSlug) => {
-      const stories = storiesBySlug[pulseSlug];
+    selections.map(async ([pulseSlug, selection]) => {
+      if (!('sourceId' in selection)) {
+        return [pulseSlug, { enqueued: false, reason: selection.reason }] as const;
+      }
+      const job = selection;
       try {
-        const used = await loadUsedSources(pulseSlug);
-        if (!used) return [pulseSlug, { enqueued: false, reason: 'db unavailable' }] as const;
-
-        const job = selectPulseJob(pulseSlug, stories, used);
-        if (!job) {
-          console.warn(`[pulse-service] ${pulseSlug}: no fresh sources (${stories.length} stories)`);
-          return [pulseSlug, { enqueued: false, reason: 'no fresh sources' }] as const;
-        }
-
         // x-vercel-protection-bypass: VERCEL_URL sits behind Deployment
         // Protection, which QStash can't pass without the automation bypass.
         // timeout must exceed /api/pulse/process's runtime so QStash doesn't
@@ -467,7 +605,7 @@ export async function enqueuePulseCategories(): Promise<
           timeout: '295s',
         });
         console.log(
-          `[pulse-service] ${pulseSlug}: ${stories.length} stories → enqueued "${job.primary[0].title}"`,
+          `[pulse-service] ${pulseSlug}: ${storiesBySlug[pulseSlug].length} stories → enqueued "${job.primary[0].title}"`,
         );
         return [pulseSlug, { enqueued: true }] as const;
       } catch (err) {
@@ -571,6 +709,32 @@ function pulseSourceText(job: PulseJobPayload): string {
   return job.primary.map((s) => `${stripHtml(s.title)} ${stripHtml(s.snippet)}`).join('\n');
 }
 
+// The PRIMARY story continues an article already on the site: the new one
+// must be about what changed, or it would be a reworded duplicate.
+function buildContinuationBlock(previous: PulsePreviousArticle | null | undefined): string {
+  if (!previous) return '';
+  return (
+    '\n\nMacroStance recently published a RELATED article:\n' +
+    `- Title: ${previous.title}\n` +
+    (previous.summary ? `- Summary: ${stripHtml(previous.summary)}\n` : '') +
+    'If the PRIMARY story continues that storyline, write a FOLLOW-UP, not a rewrite: lead with ' +
+    'what is NEW in today\'s snippets (a new decision, figure, actor, location or consequence) and ' +
+    'treat the earlier article as known background. If it is a different event, cover it on its ' +
+    'own terms. Either way, the title, topic and slug must name what is specific to TODAY\'s ' +
+    'story and must not reuse the earlier title\'s wording, framing or faction names.'
+  );
+}
+
+// Headlines published in the last days across all Pulse categories.
+function buildRecentTitlesBlock(titles: string[] | undefined): string {
+  if (!titles?.length) return '';
+  return (
+    '\n\nRecently published Pulse headlines (do not repeat their wording or framing; your ' +
+    'title must be clearly distinguishable from all of them):\n' +
+    titles.map((t) => `- ${t}`).join('\n')
+  );
+}
+
 function buildPulseMessages(job: PulseJobPayload) {
   const label = PULSE_CATEGORIES[job.pulseSlug].label;
   const system =
@@ -612,7 +776,9 @@ function buildPulseMessages(job: PulseJobPayload) {
     (job.context.length
       ? `\n\nOther ${label} coverage today (background only — do not make it the subject):\n` +
         job.context.map(formatStory).join('\n')
-      : '');
+      : '') +
+    buildContinuationBlock(job.previous) +
+    buildRecentTitlesBlock(job.recentTitles);
 
   return [
     { role: 'system', content: system },
@@ -738,6 +904,9 @@ export async function processPulseCategory(payload: PulseJobPayload): Promise<{ 
   // non-date suffix so the URL shape remains /pulse/{pulseSlug}/{articleSlug}.
   let articleSlug = resolveArticleSlug(out, pulseSlug);
   if (used.slugs.has(articleSlug) || (await isSlugTakenAcrossVerticals(articleSlug))) {
+    // Novelty selection should make this rare; a collision usually means the
+    // model restated an existing article's subject, so surface it in logs.
+    console.warn(`[pulse-service] ${pulseSlug}: near-duplicate slug "${articleSlug}" already exists`);
     let nextSlug = `${articleSlug}-${pulseSlug}`;
     let attempt = 2;
     while (used.slugs.has(nextSlug) || (await isSlugTakenAcrossVerticals(nextSlug))) {

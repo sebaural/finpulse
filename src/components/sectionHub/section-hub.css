@@ -1,0 +1,112 @@
+/* Section hubs (/geopolitics, /markets, /tech) — layered on geopolitics.css vars. */
+.section-hub-topnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 24px;
+  border-bottom: 1px solid #1e2530;
+  background: #111418;
+}
+.section-hub-logo {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-hub-crumbs {
+  font-family: 'Inconsolata', monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9aa3b2;
+  margin-bottom: 14px;
+}
+.section-hub-crumbs a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.section-hub-pagenum {
+  color: #9aa3b2;
+  font-size: 0.6em;
+}
+.section-hub-topics {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.section-hub-topics a {
+  display: inline-block;
+  border: 1px solid var(--border);
+  padding: 5px 10px;
+  font-family: 'Fira Sans', sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+}
+.section-hub-topics a:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.section-hub-count {
+  font-family: 'Inconsolata', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  margin-left: 4px;
+}
+.section-hub-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.section-hub-item {
+  border-bottom: 1px solid var(--border);
+  padding: 16px 0;
+}
+.section-hub-title {
+  font-family: 'Fira Sans', sans-serif;
+  font-size: 18px;
+  line-height: 1.35;
+  margin: 4px 0 6px;
+}
+.section-hub-title a {
+  color: var(--text);
+  text-decoration: none;
+}
+.section-hub-title a:hover {
+  color: var(--accent);
+}
+.section-hub-excerpt {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #aab1bf;
+  margin: 0;
+}
+.section-hub-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 28px 0 8px;
+  font-family: 'Inconsolata', monospace;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.section-hub-pager a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.section-hub-pageinfo {
+  color: #9aa3b2;
+}
+@media (max-width: 640px) {
+  .section-hub-topnav {
+    padding: 6px 14px;
+  }
+  .section-hub-title {
+    font-size: 16px;
+  }
+}

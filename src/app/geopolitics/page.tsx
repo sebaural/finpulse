@@ -1,58 +1,33 @@
-// src/app/geopolitics/page.tsx
+// src/app/geopolitics/page.tsx — section hub (briefing archive + topic hubs).
 
-import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { getSummaryArticles } from '@/lib/geopolitics-service';
 import {
-  buildMetadata,
-  jsonLd,
-  breadcrumbSchema,
-  canonicalUrl,
-} from '@/lib/seo';
-import '@/components/geopolitics/geopolitics.css';
+  renderSectionHub,
+  sectionHubMetadata,
+  type SectionHubConfig,
+  type SectionSearchParams,
+} from '@/components/sectionHub/sectionHubRoute';
 
-export const metadata: Metadata = buildMetadata({
+const CONFIG: SectionHubConfig = {
+  vertical: 'geopolitics',
+  label: 'Geopolitics',
+  heading: 'Geopolitics Briefings',
+  intro:
+    'Daily geopolitical intelligence briefings on conflict, diplomacy, sanctions, energy and trade policy — and what each development means for global markets.',
   title: 'Geopolitics of the Day — Daily Intelligence Briefings',
   description:
     'Daily geopolitical intelligence briefings synthesizing the top global developments — from conflict and diplomacy to energy markets and trade policy.',
-  path: '/geopolitics',
-  ogTitle:
-    'MacroStance Geopolitics — Daily Briefings on Global Risk and Markets',
+  ogTitle: 'MacroStance Geopolitics — Daily Briefings on Global Risk and Markets',
   ogDescription:
     'Concise daily synthesis of the most consequential geopolitical events shaping global markets, energy, and policy. Updated every 24 hours.',
-});
+};
 
-export const revalidate = 3600;
+type Props = { searchParams: SectionSearchParams };
 
-export default async function GeopoliticsPage() {
-  const articles = await getSummaryArticles(30);
-  const lead = articles[0];
+export function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  return sectionHubMetadata(CONFIG, searchParams);
+}
 
-  if (lead) {
-    redirect(`/geopolitics/${lead.slug}`);
-  }
-
-  // No articles yet — render a minimal empty-state page.
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: 'Geopolitics', url: canonicalUrl('/geopolitics') },
-  ]);
-
-  return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
-      <div className="geo-root">
-        <div className="geo-empty">
-          <span className="geo-empty-globe">🌐</span>
-          <h2 className="geo-empty-heading">No summaries yet</h2>
-          <p className="geo-empty-text">
-            Daily geopolitical briefings will appear here once the pipeline has run.
-          </p>
-        </div>
-      </div>
-    </>
-  );
+export default function GeopoliticsPage({ searchParams }: Props) {
+  return renderSectionHub(CONFIG, searchParams);
 }

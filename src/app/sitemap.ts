@@ -1,12 +1,14 @@
 import type { MetadataRoute } from 'next';
+import { PULSE_SLUGS } from '@/lib/pulse-categories';
 import { SITE_URL } from '@/lib/seo';
 
 export const revalidate = 3600;
 
-// Static pages only. Article URLs (legacy verticals, /topics/, /pulse/) are
-// submitted solely via sitemap-dynamic.xml so no URL is listed twice.
-// /geopolitics, /markets and /tech are omitted: they 307-redirect to the
-// latest article, and listing redirects shows up as "Page with redirect" in GSC.
+// Static pages and fixed section hubs. Article URLs (legacy verticals,
+// /topics/, /pulse/) and /topics/{topic} hubs are submitted solely via
+// sitemap-dynamic.xml so no URL is listed twice. The section and Pulse hubs
+// are where every article's BreadcrumbList points and where crawlers find the
+// paginated archives, so they must be submitted too.
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
 
@@ -15,6 +17,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/deep-dive-analysis`,  lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
     { url: `${SITE_URL}/macro-landscape`,     lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
     { url: `${SITE_URL}/overview`,            lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
+    { url: `${SITE_URL}/geopolitics`,         lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
+    { url: `${SITE_URL}/markets`,             lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
+    { url: `${SITE_URL}/tech`,                lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
+    ...PULSE_SLUGS.map((slug) => ({
+      url: `${SITE_URL}/pulse/${slug}`,
+      lastModified: now,
+      changeFrequency: 'daily' as const,
+      priority: 0.9,
+    })),
     { url: `${SITE_URL}/about`,               lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${SITE_URL}/editorial-standards`, lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${SITE_URL}/data-sources`,        lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
