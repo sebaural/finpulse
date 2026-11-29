@@ -130,10 +130,10 @@
 .overview-search-icon {
   position: absolute;
   left: 11px;
-  top: 50%;
+  top: 42%;
   transform: translateY(-50%);
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: 32px;
 }
 .overview-filter-pills {
   display: flex;
