@@ -1,5 +1,6 @@
 import { Client } from '@upstash/qstash';
 import { extractJson, generateWithRunpod } from '@/lib/runpod';
+import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
 import { getPrisma } from '@/lib/db';
 import { Prisma } from '@/generated/prisma/client/client';
 
@@ -545,11 +546,6 @@ export interface TopicCopyJob {
 
 const topicsQstash = new Client({ token: process.env.QSTASH_TOKEN ?? '' });
 
-// VERCEL_URL (injected by Vercel, no protocol) targets this exact deployment;
-// SITE_URL is the local-dev fallback — same as pulse/overview.
-function selfBaseUrl(): string | undefined {
-  return process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : process.env.SITE_URL;
-}
 
 /**
  * Called from each vertical's saveSummaryArticle after the row is written.
@@ -566,6 +562,7 @@ export async function enqueueTopicCopy(job: TopicCopyJob): Promise<boolean> {
       headers: { 'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '' },
       timeout: '295s',
       retries: 2,
+      failureCallback: failureCallbackUrl(),
     });
     console.log(`[topics] enqueued topic copy for ${job.vertical} "${job.title}"`);
     return true;

@@ -27,6 +27,8 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error('[pulse/process] failed:', err);
     // Non-2xx so QStash retries per its own retry policy
-    return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
+    // `reason` reaches the QStash DLQ and failure-callback alert.
+    const reason = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    return NextResponse.json({ error: 'Processing failed', reason }, { status: 500 });
   }
 }

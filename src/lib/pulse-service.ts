@@ -14,6 +14,7 @@ import {
   type PulseHistoryItem,
 } from '@/lib/pulse-novelty';
 import { assertPulseQuality } from '@/lib/pulse-quality';
+import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
 import { extractJson, generateWithRunpod, RUNPOD_MODEL } from '@/lib/runpod';
 import { canonicalizeSlug, isSlugTakenAcrossVerticals } from '@/lib/summary-pipeline';
 import { SITE_URL } from '@/lib/seo';
@@ -528,12 +529,6 @@ function selectPulseJob(
   };
 }
 
-// VERCEL_URL (injected by Vercel, no protocol) targets this exact deployment;
-// SITE_URL is the local-dev fallback — same as enqueueDailyClusters in
-// overview-service.ts.
-function selfBaseUrl(): string | undefined {
-  return process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : process.env.SITE_URL;
-}
 
 // Called by /api/pulse/generate (daily cron).
 export async function enqueuePulseCategories(): Promise<
@@ -603,6 +598,7 @@ export async function enqueuePulseCategories(): Promise<
           body: job,
           headers: { 'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET! },
           timeout: '295s',
+          failureCallback: failureCallbackUrl(),
         });
         console.log(
           `[pulse-service] ${pulseSlug}: ${storiesBySlug[pulseSlug].length} stories → enqueued "${job.primary[0].title}"`,

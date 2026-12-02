@@ -1,5 +1,6 @@
 import { fetchWorldNewsFeeds, clusterAndWeight, isGeopoliticsRelevant, StoryCluster } from './overview-ingest';
 import { extractJson, generateWithRunpod, RUNPOD_MODEL } from './runpod';
+import { failureCallbackUrl } from './qstash-callback';
 import { getPrisma } from './db';
 import {
   OVERVIEW_CATEGORIES,
@@ -222,6 +223,8 @@ export async function enqueueDailyClusters() {
         // retry the job while the original invocation is still in flight,
         // doubling RunPod usage for the same cluster.
         timeout: '295s',
+        // Emails an alert once this cluster exhausts its retries.
+        failureCallback: failureCallbackUrl(),
       })
     )
   );

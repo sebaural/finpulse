@@ -133,6 +133,9 @@ export async function generateWithRunpod(
   let interval = POLL_INTERVAL_START_MS;
   let consecutiveFailures = 0;
   let pollNum = 0;
+  // Last status RunPod reported. IN_QUEUE until the deadline means no worker
+  // ever took the job (RunPod-side capacity outage, as on 2026-12-01).
+  let lastStatus = 'none';
 
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, interval));
@@ -146,6 +149,15 @@ export async function generateWithRunpod(
       return null;
     });
 
+    // RunPod deletes a job once its ttl expires; a 404 for a job last seen
+    // queued means it was never picked up, so stop polling now instead of
+    // burning the rest of the budget on a job that no longer exists.
+    if (statusRes?.status === 404 && lastStatus === 'IN_QUEUE') {
+      throw new Error(
+        `RunPod job ${jobId} expired in queue (never picked up by a worker; ttl ${JOB_TTL_MS}ms)`,
+      );
+    }
+
     if (!statusRes || !statusRes.ok) {
       const detail = statusRes ? `${statusRes.status} ${statusRes.statusText}` : 'network error';
       consecutiveFailures++;
@@ -158,6 +170,7 @@ export async function generateWithRunpod(
     consecutiveFailures = 0;
 
     const status = await statusRes.json();
+    if (typeof status.status === 'string') lastStatus = status.status;
 
     if (status.status === 'COMPLETED') {
       // RunPod's openai_route responses are usually a single ChatCompletion
@@ -180,6 +193,6 @@ export async function generateWithRunpod(
       throw new Error(`RunPod job ${jobId} failed: ${JSON.stringify(status.error)}`);
     }
   }
-  throw new Error(`RunPod job ${jobId} timed out after ${POLL_MAX_WAIT_MS}ms`);
+  throw new Error(`RunPod job ${jobId} timed out after ${POLL_MAX_WAIT_MS}ms (last status ${lastStatus})`);
 }
 
