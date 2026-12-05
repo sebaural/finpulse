@@ -15,7 +15,7 @@ import {
 } from '@/lib/pulse-novelty';
 import { assertPulseQuality } from '@/lib/pulse-quality';
 import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
-import { extractJson, generateWithRunpod, RUNPOD_MODEL } from '@/lib/runpod';
+import { generateWithRunpod, parseModelJson, RUNPOD_MODEL } from '@/lib/runpod';
 import { canonicalizeSlug, isSlugTakenAcrossVerticals } from '@/lib/summary-pipeline';
 import { SITE_URL } from '@/lib/seo';
 import type { PulseArticle, PulseSlug } from '@/types/pulse';
@@ -370,6 +370,14 @@ const MAX_TOTAL_STORIES = 8;
 // budget — too low and the JSON is cut off mid-object.
 const PULSE_MAX_TOKENS = 3000;
 
+// RunPod samples near-greedily (0.1), so a QStash retry of the same prompt
+// returns the same malformed or gate-failing output — on 2026-12-04 all four
+// politics attempts died on identical broken JSON. Each retry samples hotter.
+export function pulseTemperature(attempt: number): number {
+  const a = Number.isFinite(attempt) && attempt > 0 ? attempt : 0;
+  return Math.min(0.1 + 0.25 * a, 0.7);
+}
+
 // Earlier Pulse article the new one continues (same storyline, new outlets).
 export interface PulsePreviousArticle {
   pulseSlug: string;
@@ -486,7 +494,16 @@ function selectPulseJob(
   // Fresh URLs aren't enough: an ongoing event returns from new outlets every
   // day. Prefer the best-ranked cluster that isn't a recent repeat; a related
   // one is still written, but as a follow-up that must add what's new.
-  const pick = pickNovelCluster(fresh, (c) => c.representative.title, novelty);
+  const pick = pickNovelCluster(
+    fresh,
+    (c) => c.representative.title,
+    novelty,
+    (c) =>
+      c.members
+        .filter((m) => m !== c.representative)
+        .slice(0, MAX_PRIMARY_STORIES - 1)
+        .map((m) => m.title),
+  );
   if (!pick) return null;
   const { cluster: top, rest, previous } = pick;
 
@@ -676,7 +693,7 @@ const PulseLlmOutputSchema = z.object({
 type PulseLlmOutput = z.infer<typeof PulseLlmOutputSchema>;
 
 export function parsePulseLlmOutput(content: string): PulseLlmOutput {
-  const out = PulseLlmOutputSchema.parse(JSON.parse(extractJson(content)));
+  const out = PulseLlmOutputSchema.parse(parseModelJson(content));
   return { ...out, title: out.title || cleanTitle(out.topic) };
 }
 
@@ -869,7 +886,10 @@ function reviveStory(s: RawStory): RawStory {
 }
 
 // Called by /api/pulse/process — exactly one category per invocation.
-export async function processPulseCategory(payload: PulseJobPayload): Promise<{ created: number }> {
+export async function processPulseCategory(
+  payload: PulseJobPayload,
+  { attempt = 0 }: { attempt?: number } = {},
+): Promise<{ created: number }> {
   const job: PulseJobPayload = {
     ...payload,
     primary: payload.primary.map(reviveStory),
@@ -890,6 +910,7 @@ export async function processPulseCategory(payload: PulseJobPayload): Promise<{ 
 
   const content = await generateWithRunpod(buildPulseMessages(job), {
     maxTokens: PULSE_MAX_TOKENS,
+    temperature: pulseTemperature(attempt),
   });
   const out = parsePulseLlmOutput(content);
   assertPulseQuality(out, pulseSourceText(job));

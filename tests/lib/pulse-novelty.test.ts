@@ -118,3 +118,49 @@ describe('pickNovelCluster', () => {
     expect(pickNovelCluster([], id, index)).toBeNull();
   });
 });
+
+// 2026-12-04: the Huang Senate hearing (politics) slipped through as novel
+// (0.23) a day after "Nvidia CEO to testify publicly…" — different words for
+// the same event ("Senate hearing" vs "lawmakers … testimony").
+describe('same event in different vocabulary', () => {
+  const nvidiaSaga: PulseHistoryItem[] = [
+    ...history,
+    {
+      ...item(
+        'nvidia-ceo-testimony-controversy',
+        'Nvidia CEO to testify publicly after lawmakers criticize earlier evidence',
+        'First Thing: Jensen Huang to give public testimony after lawmakers criticise earlier evidence',
+      ),
+      pulseSlug: 'politics',
+      summary:
+        'Jensen Huang, the reinstated CEO of Nvidia, will testify publicly for the first time since being embroiled in an international espionage scandal. Lawmakers have criticized his earlier testimony.',
+    },
+    item(
+      'nvidia-ceo-return-ai-talent',
+      "Nvidia CEO Jensen Huang's return sparks debate on US-China AI talent competition",
+      "Jensen Huang's Nvidia return shows the U.S.-China AI race is about more than chips",
+    ),
+  ];
+  const sagaIndex = buildNoveltyIndex(nvidiaSaga);
+
+  it('folds hearing/testimony and senate/lawmakers together', () => {
+    const tokens = pulseEventTokens('Senate hearing grilled lawmakers testify');
+    expect([...tokens].sort()).toEqual(['congress', 'testimony']);
+  });
+
+  it('flags the hearing headline as a repeat of the testimony article', () => {
+    const s = sagaIndex.score('Jensen Huang Senate hearing exposes Republicans’ growing rift with Trump');
+    expect(s.match?.articleSlug).toBe('nvidia-ceo-testimony-controversy');
+    expect(s.score).toBeGreaterThanOrEqual(REPEAT_THRESHOLD);
+  });
+
+  it('scores a cluster by its most repeat-like member headline', () => {
+    const clusters = [
+      { title: 'Republicans break ranks in heated session', also: ['Senators grill Nvidia’s Jensen Huang at testimony'] },
+      { title: 'Ethiopia backs plans for Prime Minister Abiy to become president', also: [] },
+    ];
+    const pick = pickNovelCluster(clusters, (c) => c.title, sagaIndex, (c) => c.also);
+    expect(pick?.cluster.title).toMatch(/Ethiopia/);
+    expect(pick?.skipped[0].match?.articleSlug).toBe('nvidia-ceo-testimony-controversy');
+  });
+});

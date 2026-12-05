@@ -1,5 +1,5 @@
 import { fetchWorldNewsFeeds, clusterAndWeight, isGeopoliticsRelevant, StoryCluster } from './overview-ingest';
-import { extractJson, generateWithRunpod, RUNPOD_MODEL } from './runpod';
+import { generateWithRunpod, parseModelJson, RUNPOD_MODEL } from './runpod';
 import { failureCallbackUrl } from './qstash-callback';
 import { getPrisma } from './db';
 import {
@@ -316,8 +316,7 @@ export async function processCluster(cluster: StoryCluster) {
 
   const choiceContent = await generateWithRunpod(messages);
 
-  const cleanJson = extractJson(choiceContent);
-  const parsed = OverviewLlmOutputSchema.parse(JSON.parse(cleanJson));
+  const parsed = OverviewLlmOutputSchema.parse(parseModelJson(choiceContent));
 
   // Always trust the model's own classification — see regionInstruction
   // above for why the feed-derived regionHint can't be trusted outright.

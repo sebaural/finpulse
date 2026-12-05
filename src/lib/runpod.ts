@@ -46,17 +46,230 @@ export function extractJson(raw: string): string {
   return fenceStripped.slice(start, end + 1);
 }
 
+/**
+ * Llama 8B routinely writes literal newlines/tabs inside JSON string values
+ * (paragraph breaks), which strict JSON.parse rejects. Escape control
+ * characters that occur inside string literals; leave the rest alone.
+ */
+export function escapeControlCharsInStrings(json: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (const ch of json) {
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      } else if (ch === '\n') {
+        out += '\\n';
+        continue;
+      } else if (ch === '\r') {
+        continue;
+      } else if (ch === '\t') {
+        out += '\\t';
+        continue;
+      } else if (ch < ' ') {
+        continue;
+      }
+    } else if (ch === '"') {
+      inString = true;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+const WS = /\s/;
+
+function nextNonWs(s: string, from: number): number {
+  let j = from;
+  while (j < s.length && WS.test(s[j])) j++;
+  return j;
+}
+
+// Inside a string, is the `"` at position k-1 the real closing quote? Llama
+// re-quotes source phrases with bare `"` ("called it "a mistake" today"), so a
+// quote only closes the string when JSON structure follows it.
+function isClosingQuote(s: string, k: number): boolean {
+  const j = nextNonWs(s, k);
+  if (j >= s.length) return true;
+  const c = s[j];
+  if (c === ':' || c === '}' || c === ']' || c === '"') return true;
+  if (c === ',') {
+    const j2 = nextNonWs(s, j + 1);
+    return j2 >= s.length || /["{[\]}]/.test(s[j2]);
+  }
+  return false;
+}
+
+function dropTrailingComma(out: string[]): void {
+  for (let k = out.length - 1; k >= 0; k--) {
+    if (WS.test(out[k])) continue;
+    if (out[k] === ',') out.splice(k, 1);
+    return;
+  }
+}
+
+/**
+ * Best-effort structural repair of model JSON — the defects Llama 8B actually
+ * produces: unescaped inner quotes, raw control chars in strings, missing
+ * commas between values, trailing commas, a wrong/stray closing bracket, and
+ * unclosed containers (truncation). `mismatch` picks how an unexpected closer
+ * is treated: 'unwind' closes open containers up to its match, 'drop'
+ * discards it. Callers validate the result with a schema, so a repair that
+ * yields valid-but-wrong JSON is still caught there.
+ */
+export function repairModelJson(s: string, mismatch: 'unwind' | 'drop' = 'unwind'): string {
+  const out: string[] = [];
+  const stack: ('}' | ']')[] = [];
+  let needComma = false;
+  let i = 0;
+  const n = s.length;
+
+  while (i < n) {
+    const ch = s[i];
+    if (WS.test(ch)) {
+      out.push(ch);
+      i++;
+      continue;
+    }
+
+    if (ch === '"') {
+      let str = '"';
+      i++;
+      while (i < n) {
+        const c = s[i];
+        if (c === '\\') {
+          str += c + (s[i + 1] ?? '');
+          i += 2;
+          continue;
+        }
+        if (c === '"') {
+          i++;
+          if (isClosingQuote(s, i)) break;
+          str += '\\"';
+          continue;
+        }
+        if (c === '\n') str += '\\n';
+        else if (c === '\t') str += '\\t';
+        else if (c >= ' ') str += c;
+        i++;
+      }
+      const isKey = s[nextNonWs(s, i)] === ':';
+      if (isKey && stack.at(-1) === ']') {
+        // A key while an array is open: the model forgot the array's `]`.
+        dropTrailingComma(out);
+        out.push(stack.pop()!, ',');
+        needComma = false;
+      }
+      if (needComma) out.push(',');
+      out.push(`${str}"`);
+      needComma = !isKey;
+      continue;
+    }
+
+    if (ch === ':') {
+      out.push(ch);
+      needComma = false;
+      i++;
+      continue;
+    }
+
+    if (ch === ',') {
+      const j = nextNonWs(s, i + 1);
+      if (j < n && s[j] !== '}' && s[j] !== ']') out.push(',');
+      needComma = false;
+      i++;
+      continue;
+    }
+
+    if (ch === '{' || ch === '[') {
+      if (needComma) out.push(',');
+      stack.push(ch === '{' ? '}' : ']');
+      out.push(ch);
+      needComma = false;
+      i++;
+      continue;
+    }
+
+    if (ch === '}' || ch === ']') {
+      i++;
+      if (stack.at(-1) !== ch) {
+        if (mismatch === 'drop' || !stack.includes(ch)) continue;
+        while (stack.at(-1) !== ch) out.push(stack.pop()!);
+      }
+      dropTrailingComma(out);
+      out.push(stack.pop()!);
+      needComma = true;
+      continue;
+    }
+
+    const lit = /^(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(s.slice(i, i + 40));
+    if (lit) {
+      if (needComma) out.push(',');
+      out.push(lit[0]);
+      i += lit[0].length;
+      needComma = true;
+      continue;
+    }
+
+    i++; // stray character outside any string
+  }
+
+  while (stack.length) out.push(stack.pop()!);
+  return out.join('');
+}
+
+/**
+ * Parses the JSON object in a model reply, repairing it only when strict
+ * parsing fails. Throws with the start of the raw reply so the defect is
+ * visible in logs and in the QStash DLQ reason.
+ */
+export function parseModelJson(raw: string): unknown {
+  const json = extractJson(raw);
+  let firstError: unknown;
+  try {
+    return JSON.parse(json);
+  } catch (err) {
+    firstError = err;
+  }
+  try {
+    return JSON.parse(escapeControlCharsInStrings(json));
+  } catch {
+    // fall through to structural repair
+  }
+  for (const mode of ['unwind', 'drop'] as const) {
+    try {
+      const parsed = JSON.parse(repairModelJson(json, mode));
+      console.warn(`[runpod] repaired malformed model JSON (${String(firstError)})`);
+      return parsed;
+    } catch {
+      // try the next strategy
+    }
+  }
+  const msg = firstError instanceof Error ? firstError.message : String(firstError);
+  console.error('[runpod] unparseable model JSON:', raw.slice(0, 4000));
+  throw new Error(`${msg} — model output starts: ${raw.slice(0, 1500)}`);
+}
+
 const DEFAULT_MAX_TOKENS = 1200;
+const DEFAULT_TEMPERATURE = 0.1;
 
 export interface RunpodOptions {
   // Overview blocks fit comfortably in the default; Pulse's multi-section
   // analysis needs more room or the JSON gets cut off mid-object.
   maxTokens?: number;
+  // Sampling temperature (default 0.1). Callers raise it on retries so a
+  // QStash retry doesn't replay the same near-greedy, equally broken output.
+  temperature?: number;
 }
 
 async function submitJob(
   messages: { role: string; content: string }[],
-  { maxTokens = DEFAULT_MAX_TOKENS }: RunpodOptions = {},
+  { maxTokens = DEFAULT_MAX_TOKENS, temperature = DEFAULT_TEMPERATURE }: RunpodOptions = {},
 ): Promise<string> {
   const attempts = 3;
   let lastError: unknown;
@@ -75,7 +288,7 @@ async function submitJob(
             openai_input: {
               model: RUNPOD_MODEL,
               messages,
-              temperature: 0.1,
+              temperature,
               max_tokens: maxTokens,
             },
           },

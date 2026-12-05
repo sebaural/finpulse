@@ -11,6 +11,10 @@
 // Pure (no DB / network) so it is unit-testable; thresholds were calibrated on
 // the production pulse_articles history (2026-11-29): same-event follow-ups
 // score ~0.35-0.6, unrelated stories on the same beat mostly below 0.3.
+// 2026-12-05: synonym folding + summary-lead fingerprints added after the
+// Huang "Senate hearing" story (Dec 4) scored 0.23 against the previous day's
+// "Nvidia CEO to testify … lawmakers" article; it now scores 0.54 (repeat).
+// 60-day replay: repeats 4 → 6 (both real same-event pairs), follow-ups 21 → 26 of 170.
 
 export interface PulseHistoryItem {
   pulseSlug: string;
@@ -47,8 +51,30 @@ const STOP_TOKENS = new Set(
     'may might can as at by of in on to is are was were be been has have had not but than then ' +
     'more most less while what why how who when where which us global strategic clash impact ' +
     'market debate tension concern fear push growing rising rise risk signal shift sparks spark ' +
-    'update live first thing newsletter report reports according reuters amid week today'
+    'update live first thing newsletter report reports according reuters amid week today ' +
+    'expose exposes exposing reveal reveals highlight highlights warn warns warned urge urges higher lower'
   ).split(' '),
+);
+
+// Headline variants of the same thing: one outlet's "Senate hearing" is
+// another's "lawmakers' testimony". Folded to one token so the overlap counts.
+const SYNONYMS: Record<string, string> = Object.fromEntries(
+  (
+    'testimony:testify,testifie,testified,testifying,testimony,hearing,grilling,grilled,grill,deposition ' +
+    'congress:congres,congressional,senate,senator,senators,lawmaker,legislator,legislature,parliament,parliamentary,mps ' +
+    'ceo:ceo,boss,chief,executive ' +
+    'ousted:oust,ousted,ouster,fired,sacked,resign,resigned,resignation,reinstate,reinstated,return ' +
+    'spy:spy,spie,spying,espionage,spies ' +
+    'strike:strike,strikes,attack,attacked,airstrike,bombing,bombed ' +
+    'tariff:tariff,levy,levie,duty,duties ' +
+    'ceasefire:ceasefire,truce,armistice ' +
+    'election:election,vote,voter,ballot,poll,runoff,midterm'
+  )
+    .split(' ')
+    .flatMap((group) => {
+      const [canon, list] = group.split(':');
+      return list.split(',').map((w) => [w, canon] as const);
+    }),
 );
 
 function stem(token: string): string {
@@ -66,7 +92,8 @@ export function pulseEventTokens(text: string): Set<string> {
   const out = new Set<string>();
   for (const raw of normalized.split(/[^a-z0-9]+/)) {
     if (raw.length < 3) continue;
-    const token = stem(raw);
+    const stemmed = stem(raw);
+    const token = SYNONYMS[raw] ?? SYNONYMS[stemmed] ?? stemmed;
     if (!STOP_TOKENS.has(raw) && !STOP_TOKENS.has(token)) out.add(token);
   }
   return out;
@@ -76,7 +103,13 @@ function historyFingerprints(item: PulseHistoryItem): Set<string>[] {
   const own = pulseEventTokens(
     [item.title, item.topic ?? '', item.articleSlug.replace(/-/g, ' ')].join(' '),
   );
-  return item.sourceTitle ? [own, pulseEventTokens(item.sourceTitle)] : [own];
+  const prints = [own];
+  if (item.sourceTitle) prints.push(pulseEventTokens(item.sourceTitle));
+  // The summary's lead sentence names the actors the headline often elides
+  // ("Nvidia CEO" vs "Jensen Huang … will testify").
+  const lead = item.summary?.split(/(?<=[.!?])\s+/)[0];
+  if (lead) prints.push(pulseEventTokens(lead));
+  return prints;
 }
 
 export interface NoveltyIndex {
@@ -156,10 +189,20 @@ export function pickNovelCluster<C>(
   ranked: C[],
   headlineOf: (c: C) => string,
   index: NoveltyIndex,
+  // Other headlines for the same cluster (other outlets' takes on the event);
+  // the cluster scores as its most repeat-like headline.
+  alsoHeadlinesOf: (c: C) => string[] = () => [],
 ): NoveltyPick<C> | null {
   if (!ranked.length) return null;
   const window = ranked.slice(0, NOVELTY_LOOKAHEAD);
-  const scored = window.map((cluster) => ({ cluster, ...index.score(headlineOf(cluster)) }));
+  const scored = window.map((cluster) => {
+    let best = index.score(headlineOf(cluster));
+    for (const h of alsoHeadlinesOf(cluster)) {
+      const s = index.score(h);
+      if (s.score > best.score) best = s;
+    }
+    return { cluster, ...best };
+  });
 
   const chosenIdx = scored.findIndex((s) => s.score < REPEAT_THRESHOLD);
   const idx = chosenIdx === -1 ? 0 : chosenIdx;

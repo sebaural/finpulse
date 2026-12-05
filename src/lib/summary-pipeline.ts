@@ -1,5 +1,5 @@
 import { Client } from '@upstash/qstash';
-import { extractJson, generateWithRunpod } from '@/lib/runpod';
+import { escapeControlCharsInStrings, extractJson, generateWithRunpod } from '@/lib/runpod';
 import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
 import { getPrisma } from '@/lib/db';
 import { Prisma } from '@/generated/prisma/client/client';
@@ -402,42 +402,6 @@ function buildTopicCopyMessages(input: {
     { role: 'system', content: system },
     { role: 'user', content: user },
   ];
-}
-
-/**
- * Llama 8B routinely writes literal newlines/tabs inside JSON string values
- * (the summary's paragraph breaks), which strict JSON.parse rejects. Escape
- * control characters that occur inside string literals; leave the rest alone.
- */
-function escapeControlCharsInStrings(json: string): string {
-  let out = '';
-  let inString = false;
-  let escaped = false;
-  for (const ch of json) {
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      } else if (ch === '\n') {
-        out += '\\n';
-        continue;
-      } else if (ch === '\r') {
-        continue;
-      } else if (ch === '\t') {
-        out += '\\t';
-        continue;
-      } else if (ch < ' ') {
-        continue;
-      }
-    } else if (ch === '"') {
-      inString = true;
-    }
-    out += ch;
-  }
-  return out;
 }
 
 export function parseTopicCopy(raw: string): TopicCopy | null {

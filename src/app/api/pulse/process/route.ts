@@ -22,7 +22,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await processPulseCategory(JSON.parse(body));
+    // QStash sets Upstash-Retried (0 on the first delivery); retries sample
+    // at a higher temperature so they don't replay the same failed output.
+    const attempt = Number(req.headers.get('upstash-retried') ?? 0) || 0;
+    const result = await processPulseCategory(JSON.parse(body), { attempt });
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     console.error('[pulse/process] failed:', err);
