@@ -2,6 +2,7 @@ import { Client } from '@upstash/qstash';
 import { escapeControlCharsInStrings, extractJson, generateWithRunpod } from '@/lib/runpod';
 import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
 import { getPrisma } from '@/lib/db';
+import { checkTopicCopySubstance } from '@/lib/topic-copy-quality';
 import { Prisma } from '@/generated/prisma/client/client';
 
 type Vertical = 'geopolitics' | 'markets' | 'tech' | 'pulse';
@@ -362,10 +363,11 @@ function cleanLine(text: string): string {
     .trim();
 }
 
-function buildTopicCopyMessages(input: {
+export function buildTopicCopyMessages(input: {
   vertical: BriefingVertical;
   topicName: string;
   title: string;
+  summary: string;
   keyPoints: string[];
   earlierBlock: string;
   retryNote?: string;
@@ -379,7 +381,8 @@ function buildTopicCopyMessages(input: {
     `Topic hub: "${input.topicName}" (${input.vertical}).\n\n` +
     `Today's daily briefing headline (published on another page — do NOT reuse it):\n` +
     `"${input.title}"\n` +
-    `Its takeaways (context only — do NOT copy or paraphrase these):\n` +
+    `FACTS from today's briefing (build on these in your own words — never copy a sentence):\n` +
+    `${input.summary}\n` +
     input.keyPoints.map((p) => `- ${p}`).join('\n') +
     `\n\nEarlier briefings in this topic:\n${input.earlierBlock}\n\n` +
     `Write the topic-page article: how today's development moves the "${input.topicName}" story ` +
@@ -391,8 +394,14 @@ function buildTopicCopyMessages(input: {
     `  WHAT CHANGED\n  HOW WE GOT HERE\n  SIGNALS TO WATCH\n` +
     `- topicKeyPoints: 4-6 short topic-level implications (not today's facts), each a full sentence.\n` +
     `- Refer to earlier briefings by their date where relevant.\n` +
-    `- Write every sentence in your own words. Never copy a sentence from the takeaways above.\n` +
-    `- Do not invent statistics, quotes, or people/organisation names that are not in the input.\n` +
+    `- Be specific: every paragraph names concrete people, organisations, countries, figures or dates\n` +
+    `  taken from the FACTS or the earlier briefings. A sentence that would fit any story is not allowed.\n` +
+    `- Write every sentence in your own words. Never copy a sentence from the FACTS above.\n` +
+    `- Use ONLY facts given above. Do not invent statistics, quotes, dates, rate decisions, events, or\n` +
+    `  people/organisation names that are not in the input.\n` +
+    `- Do not start sentences with "${input.topicName}" or "The ${input.topicName}"; vary how sentences open.\n` +
+    `- Banned filler: "will be closely watched", "will be critical/crucial/key", "ability to withstand/\n` +
+    `  navigate/adapt", "complex landscape", "remains to be seen", "in the coming weeks/months".\n` +
     `- No markdown, no asterisks, no bullet symbols inside strings.\n` +
     (input.retryNote ? `- IMPORTANT: ${input.retryNote}\n` : '') +
     `\nJSON shape:\n` +
@@ -460,6 +469,8 @@ export async function generateTopicCopy(input: {
     : '- (no earlier briefings in this topic yet)';
 
   const daily = { title: input.title, summary: input.summary, keyPoints: input.keyPoints };
+  // Everything the model was given: invented names/figures are checked against it.
+  const sourceText = [input.title, input.summary, ...input.keyPoints, earlierBlock].join('\n');
   let retryNote: string | undefined;
   const startedAt = Date.now();
 
@@ -476,6 +487,7 @@ export async function generateTopicCopy(input: {
         vertical: input.vertical,
         topicName: topic.name,
         title: input.title,
+        summary: input.summary,
         keyPoints: input.keyPoints,
         earlierBlock,
         retryNote,
@@ -494,10 +506,22 @@ export async function generateTopicCopy(input: {
       `[topics] attempt ${attempt}: title="${copy.topicTitle}" titleJaccard=${report.titleJaccard} ` +
         `summaryOverlap=${report.summaryOverlap} copiedKeyPoint=${report.copiedKeyPoint ? 'yes' : 'no'}`,
     );
-    if (report.ok) return copy;
+    if (!report.ok) {
+      retryNote =
+        `Your previous headline "${copy.topicTitle}" or wording was too similar to the daily briefing. ` +
+        `Use a clearly different headline (different key words) and entirely your own sentences.`;
+      continue;
+    }
+    const substance = checkTopicCopySubstance(copy, sourceText, topic.name);
+    console.log(
+      `[topics] attempt ${attempt}: substance grounded=${substance.groundedAnchors} ` +
+        `issues=${substance.issues.length ? substance.issues.join('; ') : 'none'}`,
+    );
+    if (substance.ok) return copy;
     retryNote =
-      `Your previous headline "${copy.topicTitle}" or wording was too similar to the daily briefing. ` +
-      `Use a clearly different headline (different key words) and entirely your own sentences.`;
+      `Your previous answer was vague or unsupported (${substance.issues.join('; ')}). ` +
+      `Name concrete actors, figures and dates from the FACTS, use only numbers given there, ` +
+      `vary sentence openings, and drop the banned filler phrases.`;
   }
   return null;
 }

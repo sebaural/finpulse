@@ -25,6 +25,11 @@ const BANNED_PHRASES: RegExp[] = [
   /\bwill have significant implications for various\b/i,
 ];
 
+/** True when the text contains a phrase the quality gate rejects. */
+export function hasBannedPhrase(text: string): boolean {
+  return BANNED_PHRASES.some((re) => re.test(text));
+}
+
 const MIN_SECTION_WORDS = 45;
 
 // Capitalized words that start sentences or are too generic to prove the

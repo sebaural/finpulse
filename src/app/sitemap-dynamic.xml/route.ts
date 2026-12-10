@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getPrisma } from '@/lib/db';
 import { SITE_URL } from '@/lib/seo';
 import { canonicalizeSlug, toSlug } from '@/lib/summary-pipeline';
+import { hasBannedPhrase } from '@/lib/pulse-quality';
 
 // Revalidate every 12 hours on Vercel
 export const revalidate = 43200;
@@ -29,6 +30,19 @@ function buildEntry(
 type TopicArticleRow = { slug: string; updatedAt: Date; topic: { slug: string } | null };
 
 type PulseRow = { pulseSlug: string; articleSlug: string; updatedAt: Date };
+type PulseSitemapRow = PulseRow & { title: string; summary: string | null; body: string | null };
+
+// Pulse articles from before the 2026-09-27 switch to RSS/NewsAPI/Finnhub +
+// RunPod are templated GDELT "signals" pieces ("Strategic Landscape Holds
+// Steady Amid Low-Intensity Signals"); some later ones copied a prompt example
+// verbatim (pulse-quality BANNED_PHRASES). Both stay live, indexable and
+// internally linked — noindexing Pulse is ruled out — but they are no longer
+// submitted here, so the sitemap pushes Google only at the stronger pages.
+const PULSE_SITEMAP_SINCE = new Date('2026-09-27T00:00:00Z');
+
+function isPulseSitemapWorthy(row: { title: string; summary: string | null; body: string | null }): boolean {
+  return !hasBannedPhrase([row.title, row.summary ?? '', row.body ?? ''].join('\n'));
+}
 
 function buildPulseEntry(row: PulseRow): string {
   const loc = `${SITE_URL}/pulse/${row.pulseSlug}/${row.articleSlug}`;
@@ -114,6 +128,9 @@ export async function GET() {
     pulseSlug: true,
     articleSlug: true,
     updatedAt: true,
+    title: true,
+    summary: true,
+    body: true,
   } as const;
 
   // Each section is fetched independently via safeQuery, and all of them run
@@ -141,8 +158,12 @@ export async function GET() {
       safeQuery<ArticleRow>('tech', () =>
         prisma.techArticle.findMany({ where: { topicId: null }, select, orderBy: { updatedAt: 'desc' } }),
       ),
-      safeQuery<PulseRow>('pulse', () =>
-        prisma.pulseArticle.findMany({ select: pulseSelect, orderBy: { updatedAt: 'desc' } }),
+      safeQuery<PulseSitemapRow>('pulse', () =>
+        prisma.pulseArticle.findMany({
+          where: { createdAt: { gte: PULSE_SITEMAP_SINCE } },
+          select: pulseSelect,
+          orderBy: { updatedAt: 'desc' },
+        }),
       ),
       safeQuery<TopicArticleRow>('geopolitics-topics', () =>
         prisma.geopoliticsArticle.findMany({ where: topicWhere, select: topicSelect }),
@@ -190,7 +211,7 @@ export async function GET() {
   xml += geoDistinct.map((r) => buildEntry('geopolitics', r)).join('');
   xml += marketDistinct.map((r) => buildEntry('markets', r)).join('');
   xml += techDistinct.map((r) => buildEntry('tech', r)).join('');
-  xml += pulse.map(buildPulseEntry).join('');
+  xml += pulse.filter(isPulseSitemapWorthy).map(buildPulseEntry).join('');
   xml += buildTopicHubEntries(topicRows);
   xml += topicRows.map(buildTopicEntry).join('');
   xml += `</urlset>`;

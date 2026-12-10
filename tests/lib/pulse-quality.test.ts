@@ -92,3 +92,12 @@ describe('pulse quality gate', () => {
     expect(anchors.has('the')).toBe(false);
   });
 });
+
+describe('hasBannedPhrase', () => {
+  it('matches the copied prompt example and stock filler, case-insensitively', async () => {
+    const { hasBannedPhrase } = await import('@/lib/pulse-quality');
+    expect(hasBannedPhrase('Risks for Export-Oriented US businesses rose.')).toBe(true);
+    expect(hasBannedPhrase('This adds to the complexity of the talks.')).toBe(true);
+    expect(hasBannedPhrase('Chalmers plans budget cuts ahead of the update.')).toBe(false);
+  });
+});
