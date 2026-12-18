@@ -15,7 +15,7 @@ import {
 } from '@/lib/pulse-novelty';
 import { assertPulseQuality } from '@/lib/pulse-quality';
 import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
-import { generateWithRunpod, parseModelJson, RUNPOD_MODEL } from '@/lib/runpod';
+import { generateWithRunpod, parseModelJson, retryTemperature, RUNPOD_MODEL } from '@/lib/runpod';
 import { canonicalizeSlug, isSlugTakenAcrossVerticals } from '@/lib/summary-pipeline';
 import { SITE_URL } from '@/lib/seo';
 import type { PulseArticle, PulseSlug } from '@/types/pulse';
@@ -370,13 +370,8 @@ const MAX_TOTAL_STORIES = 8;
 // budget — too low and the JSON is cut off mid-object.
 const PULSE_MAX_TOKENS = 3000;
 
-// RunPod samples near-greedily (0.1), so a QStash retry of the same prompt
-// returns the same malformed or gate-failing output — on 2026-12-04 all four
-// politics attempts died on identical broken JSON. Each retry samples hotter.
-export function pulseTemperature(attempt: number): number {
-  const a = Number.isFinite(attempt) && attempt > 0 ? attempt : 0;
-  return Math.min(0.1 + 0.25 * a, 0.7);
-}
+// Each QStash retry samples hotter — see retryTemperature in runpod.ts.
+export const pulseTemperature = retryTemperature;
 
 // Earlier Pulse article the new one continues (same storyline, new outlets).
 export interface PulsePreviousArticle {
@@ -692,8 +687,32 @@ const PulseLlmOutputSchema = z.object({
 
 type PulseLlmOutput = z.infer<typeof PulseLlmOutputSchema>;
 
+/**
+ * Llama 8B sometimes closes the perspectives array late, so macroNarrative1/2
+ * land in a 4th "perspective" object instead of at the top level. That failed
+ * Zod on the first Pulse attempt most days in Dec 2026 and cost a RunPod retry.
+ * Hoist the narratives back up and keep only real perspectives (title + text).
+ */
+export function normalizePulseShape(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const out = { ...(value as Record<string, unknown>) };
+  if (!Array.isArray(out.perspectives)) return out;
+  const real: unknown[] = [];
+  for (const p of out.perspectives) {
+    if (!p || typeof p !== 'object') continue;
+    const rec = p as Record<string, unknown>;
+    for (const key of ['macroNarrative1', 'macroNarrative2'] as const) {
+      if (typeof rec[key] === 'string' && typeof out[key] !== 'string') out[key] = rec[key];
+    }
+    if (typeof rec.title === 'string' && typeof rec.text === 'string') real.push(p);
+  }
+  // Only trim when it leaves a valid set; fewer than 3 still fails the schema.
+  if (real.length >= 3) out.perspectives = real.slice(0, 3);
+  return out;
+}
+
 export function parsePulseLlmOutput(content: string): PulseLlmOutput {
-  const out = PulseLlmOutputSchema.parse(parseModelJson(content));
+  const out = PulseLlmOutputSchema.parse(normalizePulseShape(parseModelJson(content)));
   return { ...out, title: out.title || cleanTitle(out.topic) };
 }
 

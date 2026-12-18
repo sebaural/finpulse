@@ -1,7 +1,12 @@
 import { Resend } from 'resend';
 import { getRedis } from '@/lib/redis';
 
-export type AlertPipeline = 'overview' | 'pulse' | 'topics';
+export type AlertPipeline = 'overview' | 'pulse' | 'topics' | 'briefings' | 'macro';
+
+// Briefings (geopolitics/markets/tech) and Macro Landscape run on Claude, not
+// RunPod — on 2026-12-16/17 they failed for two days on an exhausted Anthropic
+// credit balance and nobody was told.
+const CLAUDE_PIPELINES: ReadonlySet<AlertPipeline> = new Set(['briefings', 'macro']);
 
 // QStash failure-callback body.
 export interface QstashFailurePayload {
@@ -111,18 +116,23 @@ export async function sendPipelineAlert(pipeline: AlertPipeline, detail: string)
       return false;
     }
 
-    const health = await runpodHealthSnapshot();
+    const onClaude = CLAUDE_PIPELINES.has(pipeline);
+    const health = onClaude ? 'Runs on the Anthropic API (Claude), not RunPod.' : await runpodHealthSnapshot();
     await new Resend(apiKey).emails.send({
       from: `MacroStance Alerts <${process.env.FROM_EMAIL}>`,
       to,
       subject: `[Alert] ${pipeline} generation failed — ${day}`,
       html: `
         <h2>${pipeline} generation failed</h2>
-        <p>A ${pipeline} job exhausted its retries (further failures today are not emailed).</p>
+        <p>A ${pipeline} job failed (further failures today are not emailed).</p>
         <p><strong>Detail:</strong></p>
         <pre>${escapeHtml(detail)}</pre>
         <p><strong>${escapeHtml(health)}</strong></p>
-        <p>Check the QStash DLQ and the RunPod dashboard (workers, GPU availability, balance).</p>
+        <p>${
+          onClaude
+            ? 'Check the Anthropic console (credit balance, API key) and the Vercel logs.'
+            : 'Check the QStash DLQ and the RunPod dashboard (workers, GPU availability, balance).'
+        }</p>
       `,
     });
     console.log(`[pipeline-alert] sent ${pipeline} alert: ${detail}`);

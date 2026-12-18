@@ -258,6 +258,15 @@ export function parseModelJson(raw: string): unknown {
 const DEFAULT_MAX_TOKENS = 1200;
 const DEFAULT_TEMPERATURE = 0.1;
 
+// RunPod samples near-greedily (0.1), so a QStash retry of the same prompt
+// returns the same malformed or gate-failing output — on 2026-12-04 all four
+// Pulse politics attempts died on identical broken JSON. Each retry samples
+// hotter. `attempt` is QStash's Upstash-Retried header (0 on first delivery).
+export function retryTemperature(attempt: number): number {
+  const a = Number.isFinite(attempt) && attempt > 0 ? attempt : 0;
+  return Math.min(0.1 + 0.25 * a, 0.7);
+}
+
 export interface RunpodOptions {
   // Overview blocks fit comfortably in the default; Pulse's multi-section
   // analysis needs more room or the JSON gets cut off mid-object.

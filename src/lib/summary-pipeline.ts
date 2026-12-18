@@ -1,8 +1,14 @@
 import { Client } from '@upstash/qstash';
-import { escapeControlCharsInStrings, extractJson, generateWithRunpod } from '@/lib/runpod';
+import {
+  escapeControlCharsInStrings,
+  extractJson,
+  generateWithRunpod,
+  repairModelJson,
+  retryTemperature,
+} from '@/lib/runpod';
 import { failureCallbackUrl, selfBaseUrl } from '@/lib/qstash-callback';
 import { getPrisma } from '@/lib/db';
-import { checkTopicCopySubstance } from '@/lib/topic-copy-quality';
+import { checkTopicCopySubstance, hasFiller } from '@/lib/topic-copy-quality';
 import { Prisma } from '@/generated/prisma/client/client';
 
 type Vertical = 'geopolitics' | 'markets' | 'tech' | 'pulse';
@@ -291,11 +297,101 @@ function shingleOverlap(topicText: string, dailyText: string): number {
   return hits / topic.size;
 }
 
+/**
+ * The topic text's word runs (8+ words) that also appear in the daily copy,
+ * merged into whole phrases. Fed back to the model on retry so it knows exactly
+ * what to rewrite; a generic "use your own words" note didn't move Llama 8B.
+ */
+function copiedPhrases(topicText: string, dailyText: string, max = 6): string[] {
+  const w = words(topicText);
+  const daily = shingles(dailyText);
+  const runs: [number, number][] = [];
+  for (let i = 0; i + SHINGLE_SIZE <= w.length; i++) {
+    if (!daily.has(w.slice(i, i + SHINGLE_SIZE).join(' '))) continue;
+    const last = runs[runs.length - 1];
+    if (last && i <= last[1] + 1) last[1] = i;
+    else runs.push([i, i]);
+  }
+  return [...new Set(runs.map(([a, b]) => w.slice(a, b + SHINGLE_SIZE).join(' ')))].slice(0, max);
+}
+
 export interface DistinctnessReport {
   ok: boolean;
   titleJaccard: number;
   summaryOverlap: number;
   copiedKeyPoint: string | null;
+  copiedPhrases: string[];
+}
+
+// A repaired copy must still be a real article, not a stub.
+const MIN_REPAIRED_SUMMARY_WORDS = 180;
+const MIN_REPAIRED_KEY_POINTS = 3;
+
+/**
+ * Llama usually gets most of the copy right and fails on one or two sentences:
+ * a clause lifted from the daily briefing or a stock filler phrase. Drop just
+ * those sentences (and key points) instead of throwing the whole article away.
+ * Returns null if too little is left. The caller re-runs both gates.
+ */
+export function repairTopicCopy(
+  copy: TopicCopy,
+  daily: { summary: string; keyPoints: string[] },
+): TopicCopy | null {
+  const dailyShingles = shingles([daily.summary, ...daily.keyPoints].join('\n'));
+  const bad = (sentence: string) =>
+    hasFiller(sentence) || [...shingles(sentence)].some((s) => dailyShingles.has(s));
+  const headers = new Set<string>(TOPIC_SECTION_HEADERS);
+
+  const blocks = copy.topicSummary
+    .split(/\n\s*\n/)
+    .map((block) =>
+      headers.has(block)
+        ? block
+        : block
+            .split(/(?<=[.!?])\s+/)
+            .filter((sentence) => !bad(sentence))
+            .join(' ')
+            .trim(),
+    )
+    .filter(Boolean)
+    // A header left with no paragraph under it goes too.
+    .filter((block, i, all) => !headers.has(block) || (i + 1 < all.length && !headers.has(all[i + 1])));
+
+  const summary = blocks.join('\n\n');
+  const keyPoints = copy.topicKeyPoints.filter((p) => !bad(p));
+  const proseWords = words(blocks.filter((b) => !headers.has(b)).join(' ')).length;
+  if (
+    proseWords < MIN_REPAIRED_SUMMARY_WORDS ||
+    keyPoints.length < MIN_REPAIRED_KEY_POINTS ||
+    blocks.filter((b) => headers.has(b)).length < 2
+  ) {
+    return null;
+  }
+  return { topicTitle: copy.topicTitle, topicSummary: summary, topicKeyPoints: keyPoints };
+}
+
+// Function words dropped from the FACTS so the model gets the facts, not the
+// daily briefing's sentences. With the prose verbatim, Llama 8B paraphrased it
+// so closely that 9 of 9 dry-run attempts (2026-12-18) failed the 3% shingle
+// limit, and from 2026-12-10 to 2026-12-18 only 1 of 24 topic copies was written.
+const FACT_STOP_WORDS = new Set(
+  ('a an the of to and in on at as for by with from that which who whom this these those ' +
+    'is are was were be been being it its their his her has have had will would could ' +
+    'should may might also than then into over amid while after before about').split(' '),
+);
+
+/** Daily summary/key points → terse note-form bullets ("Fed Williams flags AI-driven inflation…"). */
+export function factSheet(texts: string[]): string[] {
+  return texts
+    .flatMap((t) => t.split(/(?<=[.!?])\s+|\n+/))
+    .map((sentence) =>
+      sentence
+        .split(/\s+/)
+        .filter((w) => w && !FACT_STOP_WORDS.has(w.toLowerCase().replace(/[^a-z']/g, '')))
+        .join(' ')
+        .replace(/[.!?]+$/, ''),
+    )
+    .filter((line) => line.split(' ').length > 2);
 }
 
 /**
@@ -324,6 +420,7 @@ export function checkTopicCopyDistinct(
     titleJaccard: Number(tj.toFixed(3)),
     summaryOverlap: Number(overlap.toFixed(3)),
     copiedKeyPoint,
+    copiedPhrases: overlap > MAX_SHINGLE_OVERLAP ? copiedPhrases(topicText, dailyText) : [],
   };
 }
 
@@ -381,9 +478,10 @@ export function buildTopicCopyMessages(input: {
     `Topic hub: "${input.topicName}" (${input.vertical}).\n\n` +
     `Today's daily briefing headline (published on another page — do NOT reuse it):\n` +
     `"${input.title}"\n` +
-    `FACTS from today's briefing (build on these in your own words — never copy a sentence):\n` +
-    `${input.summary}\n` +
-    input.keyPoints.map((p) => `- ${p}`).join('\n') +
+    `FACTS from today's briefing, in note form (turn them into your own full sentences):\n` +
+    factSheet([input.summary, ...input.keyPoints])
+      .map((f) => `* ${f}`)
+      .join('\n') +
     `\n\nEarlier briefings in this topic:\n${input.earlierBlock}\n\n` +
     `Write the topic-page article: how today's development moves the "${input.topicName}" story ` +
     `forward, measured against the earlier briefings.\n` +
@@ -413,13 +511,35 @@ export function buildTopicCopyMessages(input: {
   ];
 }
 
+/** Cuts a string the model stopped mid-sentence back to its last full sentence. */
+function trimToSentence(text: string): string {
+  const end = Math.max(text.lastIndexOf('.'), text.lastIndexOf('!'), text.lastIndexOf('?'));
+  return end === -1 ? '' : text.slice(0, end + 1);
+}
+
 export function parseTopicCopy(raw: string): TopicCopy | null {
   let parsed: Partial<Record<keyof TopicCopy, unknown>>;
   try {
     parsed = JSON.parse(escapeControlCharsInStrings(extractJson(raw)));
   } catch (error) {
-    console.warn('[topics] RunPod output was not valid JSON:', String(error), raw.slice(0, 300));
-    return null;
+    // Llama sometimes stops before the closing brace (seen in the 2026-12-18
+    // dry run). Close the JSON and keep only complete sentences/key points;
+    // the header, key-point and gate checks below still apply.
+    const start = raw.indexOf('{');
+    try {
+      if (start === -1) throw error;
+      parsed = JSON.parse(repairModelJson(escapeControlCharsInStrings(raw.slice(start))));
+      if (typeof parsed.topicSummary === 'string') parsed.topicSummary = trimToSentence(parsed.topicSummary);
+      if (Array.isArray(parsed.topicKeyPoints)) {
+        parsed.topicKeyPoints = parsed.topicKeyPoints.filter(
+          (p): p is string => typeof p === 'string' && /[.!?]\s*$/.test(p),
+        );
+      }
+      console.warn('[topics] RunPod output was truncated JSON; repaired');
+    } catch {
+      console.warn('[topics] RunPod output was not valid JSON:', String(error), raw.slice(0, 300));
+      return null;
+    }
   }
   const title = typeof parsed.topicTitle === 'string' ? cleanLine(parsed.topicTitle) : '';
   const summary = typeof parsed.topicSummary === 'string' ? cleanTopicSummary(parsed.topicSummary) : '';
@@ -454,6 +574,8 @@ export async function generateTopicCopy(input: {
   title: string;
   summary: string;
   keyPoints: string[];
+  /** QStash delivery number (Upstash-Retried); retries sample hotter. */
+  attempt?: number;
 }): Promise<TopicCopy | null> {
   const prisma = getPrisma();
   const [topic, earlier] = await Promise.all([
@@ -473,6 +595,7 @@ export async function generateTopicCopy(input: {
   const sourceText = [input.title, input.summary, ...input.keyPoints, earlierBlock].join('\n');
   let retryNote: string | undefined;
   const startedAt = Date.now();
+  const temperature = retryTemperature(input.attempt ?? 0);
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     // A cold first attempt can eat most of /api/topics/process's 300s budget.
@@ -492,7 +615,7 @@ export async function generateTopicCopy(input: {
         earlierBlock,
         retryNote,
       }),
-      { maxTokens: 1800 },
+      { maxTokens: 1800, temperature },
     );
     const copy = parseTopicCopy(raw);
     if (!copy) {
@@ -506,13 +629,31 @@ export async function generateTopicCopy(input: {
       `[topics] attempt ${attempt}: title="${copy.topicTitle}" titleJaccard=${report.titleJaccard} ` +
         `summaryOverlap=${report.summaryOverlap} copiedKeyPoint=${report.copiedKeyPoint ? 'yes' : 'no'}`,
     );
+    const substance = report.ok ? checkTopicCopySubstance(copy, sourceText, topic.name) : null;
+    if (!report.ok || !substance?.ok) {
+      const repaired = repairTopicCopy(copy, daily);
+      if (repaired) {
+        const r2 = checkTopicCopyDistinct(repaired, daily);
+        const s2 = checkTopicCopySubstance(repaired, sourceText, topic.name);
+        console.log(
+          `[topics] attempt ${attempt}: repaired copy overlap=${r2.summaryOverlap} ` +
+            `substance issues=${s2.issues.length ? s2.issues.join('; ') : 'none'}`,
+        );
+        if (r2.ok && s2.ok) return repaired;
+      }
+    }
     if (!report.ok) {
+      const phrases = [...report.copiedPhrases, ...(report.copiedKeyPoint ? [report.copiedKeyPoint] : [])];
       retryNote =
         `Your previous headline "${copy.topicTitle}" or wording was too similar to the daily briefing. ` +
-        `Use a clearly different headline (different key words) and entirely your own sentences.`;
+        `Use a clearly different headline (different key words) and entirely your own sentences.` +
+        (phrases.length
+          ? ` These phrases were copied word for word; rephrase every one of them: ` +
+            phrases.map((p) => `"${p}"`).join('; ')
+          : '');
       continue;
     }
-    const substance = checkTopicCopySubstance(copy, sourceText, topic.name);
+    if (!substance) continue; // unreachable: report.ok implies substance was checked
     console.log(
       `[topics] attempt ${attempt}: substance grounded=${substance.groundedAnchors} ` +
         `issues=${substance.issues.length ? substance.issues.join('; ') : 'none'}`,
@@ -582,6 +723,7 @@ async function writeTopicCopy(vertical: BriefingVertical, id: string, copy: Topi
  */
 export async function processTopicCopy(
   job: TopicCopyJob,
+  { attempt = 0 }: { attempt?: number } = {},
 ): Promise<{ status: 'written' | 'stale'; title?: string }> {
   if (!['geopolitics', 'markets', 'tech'].includes(job?.vertical) || !job.articleId) {
     console.warn('[topics] malformed job, dropping', job);
@@ -601,6 +743,7 @@ export async function processTopicCopy(
     title: row.title,
     summary: row.summary,
     keyPoints: Array.isArray(row.keyPoints) ? (row.keyPoints as string[]) : [],
+    attempt,
   });
   if (!copy) {
     throw new Error(`no acceptable topic copy for ${job.vertical} "${job.title}"`);

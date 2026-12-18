@@ -4,6 +4,7 @@ import { getSummaryArticles as getGeopoliticsArticles, runDailyGeopoliticsPipeli
 import { getTechSummaryArticles, runDailyTechPipeline } from '@/lib/tech-service';
 import { hasPosted, markPosted } from '@/lib/dedup';
 import { generateTweet } from '@/lib/claude';
+import { sendPipelineAlert, type AlertPipeline } from '@/lib/pipeline-alert';
 import { postTweet } from '@/lib/twitter';
 import { X_SECTIONS, type XBriefing, type XCronResult, type XPosterSection } from '@/types';
 
@@ -30,6 +31,7 @@ export function isCronPaused(): boolean {
 
 export async function runCronPipeline<T>(
   pipeline: () => Promise<T>,
+  alert?: AlertPipeline,
 ): Promise<NextResponse<{ success: true; article: T } | { error: string; details?: string }>> {
   try {
     const article = await pipeline();
@@ -37,6 +39,7 @@ export async function runCronPipeline<T>(
   } catch (err) {
     const details = err instanceof Error ? err.message : String(err);
     console.error('[runCronPipeline] pipeline failed:', err);
+    if (alert) await sendPipelineAlert(alert, `reason: ${details.slice(0, 500)}`);
     return NextResponse.json({ error: 'Pipeline failed', details }, { status: 500 });
   }
 }
@@ -99,6 +102,14 @@ export async function runDailyContentPipelines(): Promise<ContentCronResult[]> {
       console.error(`[content-cron] [${section}] ${error}`);
       results.push({ section, success: false, error });
     }
+  }
+  const failed = results.filter((r) => !r.success);
+  if (failed.length) {
+    await sendPipelineAlert(
+      'briefings',
+      `endpoint: /api/cron/generate\n` +
+        failed.map((r) => `${r.section}: ${(r.error ?? '').slice(0, 300)}`).join('\n'),
+    );
   }
   return results;
 }

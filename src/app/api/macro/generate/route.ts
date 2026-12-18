@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ paused: true, until: process.env.CRON_PAUSE_UNTIL });
   }
 
-  return runCronPipeline(runDailyMacroPipeline);
+  return runCronPipeline(runDailyMacroPipeline, 'macro');
 }
 
 export async function POST(req: NextRequest) {
@@ -35,5 +35,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ paused: true, until: process.env.CRON_PAUSE_UNTIL });
   }
 
-  return runCronPipeline(runDailyMacroPipeline);
+  return runCronPipeline(runDailyMacroPipeline, 'macro');
 }

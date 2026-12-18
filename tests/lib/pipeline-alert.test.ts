@@ -76,6 +76,17 @@ describe('sendPipelineAlert', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('points Claude-pipeline alerts at the Anthropic console, not RunPod', async () => {
+    redisSet.mockResolvedValueOnce('OK');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    expect(await sendPipelineAlert('briefings', 'credit balance is too low')).toBe(true);
+    const html = send.mock.calls[0][0].html as string;
+    expect(html).toContain('Anthropic console');
+    expect(html).not.toContain('RunPod dashboard');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
   it('never throws when sending fails', async () => {
     redisSet.mockResolvedValueOnce('OK');
     send.mockRejectedValueOnce(new Error('resend down'));

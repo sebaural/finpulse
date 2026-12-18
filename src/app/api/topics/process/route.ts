@@ -24,7 +24,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await processTopicCopy(JSON.parse(body));
+    // QStash sets Upstash-Retried (0 on the first delivery); retries sample
+    // hotter so they don't replay the same gate-failing output.
+    const attempt = Number(req.headers.get('upstash-retried') ?? 0) || 0;
+    const result = await processTopicCopy(JSON.parse(body), { attempt });
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     console.error('[topics/process] failed:', err);

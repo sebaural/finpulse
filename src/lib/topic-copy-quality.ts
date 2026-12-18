@@ -26,6 +26,11 @@ const FILLER: RegExp[] = [
   /\bin the coming (?:weeks|months)\b/i,
 ];
 
+/** True if the text contains one of the stock filler phrases the gate rejects. */
+export function hasFiller(text: string): boolean {
+  return FILLER.some((re) => re.test(text));
+}
+
 export interface TopicCopyText {
   topicTitle: string;
   topicSummary: string;

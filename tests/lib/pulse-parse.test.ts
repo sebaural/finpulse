@@ -29,6 +29,43 @@ describe('parsePulseLlmOutput', () => {
   });
 });
 
+describe('parsePulseLlmOutput — misplaced macro narratives (Dec 2026 ZodError)', () => {
+  const base = {
+    title: 'T',
+    topic: 'Topic',
+    slug: 's',
+    summary: 'Summary.',
+    topicAnalysis: 'Analysis.',
+  };
+  const p = (n: number) => ({ title: `P${n}`, text: `Text ${n}.` });
+
+  it('hoists narratives nested in a 4th perspective object', () => {
+    const raw = JSON.stringify({
+      ...base,
+      perspectives: [p(1), p(2), p(3), { macroNarrative1: 'One view.', macroNarrative2: 'Another view.' }],
+    });
+    const out = parsePulseLlmOutput(raw);
+    expect(out.perspectives.map((x) => x.title)).toEqual(['P1', 'P2', 'P3']);
+    expect(out.macroNarrative1).toBe('One view.');
+    expect(out.macroNarrative2).toBe('Another view.');
+  });
+
+  it('keeps the first three of four real perspectives', () => {
+    const raw = JSON.stringify({
+      ...base,
+      perspectives: [p(1), p(2), p(3), p(4)],
+      macroNarrative1: 'One view.',
+      macroNarrative2: 'Another view.',
+    });
+    expect(parsePulseLlmOutput(raw).perspectives).toHaveLength(3);
+  });
+
+  it('still rejects output with no narratives anywhere', () => {
+    const raw = JSON.stringify({ ...base, perspectives: [p(1), p(2), p(3), p(4)] });
+    expect(() => parsePulseLlmOutput(raw)).toThrow();
+  });
+});
+
 describe('pulseTemperature', () => {
   it('rises per QStash retry and is capped', () => {
     expect(pulseTemperature(0)).toBeCloseTo(0.1);
