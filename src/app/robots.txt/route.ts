@@ -9,6 +9,7 @@ export async function GET() {
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 Disallow: /api/
+Disallow: /cdn-cgi/
 
 User-Agent: MJ12bot
 Disallow: /
