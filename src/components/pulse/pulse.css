@@ -454,6 +454,10 @@
   margin-top: 24px;
 }
 
+.pulse-pagination > :first-child {
+  justify-self: start;
+}
+
 .pulse-pagination > :last-child {
   justify-self: end;
 }
