@@ -130,7 +130,8 @@ export async function sendPipelineAlert(pipeline: AlertPipeline, detail: string)
         <p><strong>${escapeHtml(health)}</strong></p>
         <p>${
           onClaude
-            ? 'Check the Anthropic console (credit balance, API key) and the Vercel logs.'
+            ? 'If the detail lists provider errors, a news source (NewsAPI or Finnhub) was down or out of quota. ' +
+              'Otherwise check the Anthropic console (credit balance, API key) and the Vercel logs.'
             : 'Check the QStash DLQ and the RunPod dashboard (workers, GPU availability, balance).'
         }</p>
       `,

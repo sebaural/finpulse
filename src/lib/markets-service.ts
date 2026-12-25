@@ -3,32 +3,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { getPrisma } from './db';
 import { detectImportance } from '@/services/news';
+import { fetchBriefingSources } from '@/lib/news-providers';
 import type { SummaryArticle, SourceArticle } from '@/types/markets';
 import { buildLaneDirective, buildTopicDirective, getRecentBriefingTitles, canonicalizeSlug, getTopicChoices, parseClaudeJson, resolveUniqueSlug, safeDecodeSlug, selectImportantArticles, toSlug, upsertTopic, enqueueTopicCopy, topicCopyFields } from '@/lib/summary-pipeline';
-
-interface NewsApiArticle {
-  title: string | null;
-  url: string | null;
-  source: { name: string | null };
-  publishedAt: string | null;
-  description: string | null;
-}
-
-interface NewsApiResponse {
-  status: string;
-  articles: NewsApiArticle[];
-}
-
-interface FinnhubNewsArticle {
-  category: string;
-  datetime: number;
-  headline: string;
-  id: number;
-  related: string;
-  source: string;
-  summary: string;
-  url: string;
-}
 
 interface ClaudeMarketsResponse {
   title: string;
@@ -70,85 +47,12 @@ function mapDbToSummary(row: {
   };
 }
 
-async function fetchFromNewsApi(apiKey: string): Promise<SourceArticle[]> {
-  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .split('T')[0];
-  const query = encodeURIComponent(
-    '"stock market" OR "equities" OR "bond market" OR "interest rates" OR "Federal Reserve" OR "earnings"',
-  );
-  const url =
-    `https://newsapi.org/v2/everything` +
-    `?q=${query}` +
-    `&language=en` +
-    `&sortBy=publishedAt` +
-    `&from=${twoDaysAgo}` +
-    `&pageSize=20` +
-    `&apiKey=${apiKey}`;
-
-  const res = await fetch(url, { next: { revalidate: 0 } });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`NewsAPI error ${res.status}: ${body}`);
-  }
-  const data = (await res.json()) as NewsApiResponse;
-  return data.articles.map((a) => ({
-    title: a.title ?? 'Untitled',
-    url: a.url ?? '',
-    source: a.source.name ?? 'Unknown',
-    publishedAt: a.publishedAt ?? new Date().toISOString(),
-    description: a.description ?? undefined,
-  }));
-}
-
-async function fetchFromFinnhub(apiKey: string): Promise<SourceArticle[]> {
-  const url =
-    `https://finnhub.io/api/v1/news` +
-    `?category=general` +
-    `&token=${apiKey}`;
-
-  const res = await fetch(url, { next: { revalidate: 0 } });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Finnhub error ${res.status}: ${body}`);
-  }
-  const data = (await res.json()) as FinnhubNewsArticle[];
-  return data.map((a) => ({
-    title: a.headline || 'Untitled',
-    url: a.url || '',
-    source: a.source || 'Finnhub',
-    publishedAt: new Date(a.datetime * 1000).toISOString(),
-    description: a.summary || undefined,
-  }));
-}
+const MARKETS_NEWSAPI_QUERY =
+  '"stock market" OR "equities" OR "bond market" OR "interest rates" OR "Federal Reserve" OR "earnings"';
 
 export async function fetchTopMarketsArticles(): Promise<SourceArticle[]> {
-  const newsApiKey = process.env.NEWS_API_KEY;
-  const finnhubKey = process.env.FINNHUB_KEY;
-
-  if (!newsApiKey) throw new Error('NEWS_API_KEY environment variable is not set');
-  if (!finnhubKey) throw new Error('FINNHUB_KEY environment variable is not set');
-
-  const [newsApiResult, finnhubResult] = await Promise.allSettled([
-    fetchFromNewsApi(newsApiKey),
-    fetchFromFinnhub(finnhubKey),
-  ]);
-
-  const newsApiArticles = newsApiResult.status === 'fulfilled' ? newsApiResult.value : [];
-  const finnhubArticles = finnhubResult.status === 'fulfilled' ? finnhubResult.value : [];
-
-  if (newsApiResult.status === 'rejected') {
-    console.error('[markets-pipeline] NewsAPI fetch failed:', newsApiResult.reason);
-  }
-  if (finnhubResult.status === 'rejected') {
-    console.error('[markets-pipeline] Finnhub fetch failed:', finnhubResult.reason);
-  }
-
-  return selectImportantArticles(
-    [...newsApiArticles, ...finnhubArticles],
-    detectImportance,
-    'markets',
-  );
+  const { articles, errors } = await fetchBriefingSources(MARKETS_NEWSAPI_QUERY, '[markets-pipeline]');
+  return selectImportantArticles(articles, detectImportance, 'markets', { providerErrors: errors });
 }
 
 export async function generateMarketsSummaryArticle(

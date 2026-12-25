@@ -6,7 +6,7 @@
 // GDELT /stories source, whose 100 QU/month free-plan quota repeatedly
 // zeroed out generation.
 
-import { fetchFromFinnhub, fetchFromNewsApi } from '@/lib/geopolitics-service';
+import { fetchFromFinnhub, fetchFromNewsApi } from '@/lib/news-providers';
 import {
   clusterAndWeight,
   fetchRssStories,
@@ -18,7 +18,8 @@ import { PULSE_SLUGS } from '@/lib/pulse-categories';
 import type { SourceArticle } from '@/types/geopolitics';
 import type { PulseSlug } from '@/types/pulse';
 
-const PULSE_RSS_FEEDS: NewsFeedDescriptor[] = [
+// Also the geopolitics briefing's backup source.
+export const PULSE_RSS_FEEDS: NewsFeedDescriptor[] = [
   { url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
   { url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml' },
   { url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },

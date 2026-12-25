@@ -67,6 +67,7 @@ export interface RawStory {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FEED_TIMEOUT_MS = 10_000;
 
 export function fetchWorldNewsFeeds(): Promise<RawStory[]> {
   return fetchRssStories(NEWS_FEEDS, DAY_MS, '[overview-ingest]');
@@ -86,6 +87,7 @@ export async function fetchRssStories(
       // (Node DEP0169) under the hood. fetch() uses the WHATWG URL API.
       const res = await fetch(feedUrl, {
         headers: { 'User-Agent': 'rss-parser', Accept: 'application/rss+xml' },
+        signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`Status code ${res.status}`);
       const feed = await parser.parseString(await res.text());

@@ -3,40 +3,11 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { getPrisma } from './db';
 import { detectImportance } from '@/services/news';
+import { fetchBriefingSources } from '@/lib/news-providers';
+import { fetchRssStories } from '@/lib/overview-ingest';
+import { PULSE_RSS_FEEDS } from '@/lib/pulse-ingest';
 import type { SummaryArticle, SourceArticle } from '@/types/geopolitics';
-import { buildLaneDirective, buildTopicDirective, getRecentBriefingTitles, canonicalizeSlug, getTopicChoices, parseClaudeJson, resolveUniqueSlug, safeDecodeSlug, selectImportantArticles, toSlug, upsertTopic, enqueueTopicCopy, topicCopyFields } from '@/lib/summary-pipeline';
-
-// ---------------------------------------------------------------------------
-// NewsAPI response shape
-// ---------------------------------------------------------------------------
-
-interface NewsApiArticle {
-  title: string | null;
-  url: string | null;
-  source: { name: string | null };
-  publishedAt: string | null;
-  description: string | null;
-}
-
-interface NewsApiResponse {
-  status: string;
-  articles: NewsApiArticle[];
-}
-
-// ---------------------------------------------------------------------------
-// Finnhub general-news response shape
-// ---------------------------------------------------------------------------
-
-interface FinnhubNewsArticle {
-  category: string;
-  datetime: number; // Unix timestamp (seconds)
-  headline: string;
-  id: number;
-  related: string;
-  source: string;
-  summary: string;
-  url: string;
-}
+import { buildLaneDirective, buildTopicDirective, getRecentBriefingTitles, canonicalizeSlug, getTopicChoices, parseClaudeJson, rankImportantArticles, resolveUniqueSlug, safeDecodeSlug, selectImportantArticles, toSlug, upsertTopic, enqueueTopicCopy, topicCopyFields } from '@/lib/summary-pipeline';
 
 // ---------------------------------------------------------------------------
 // Claude JSON response shape
@@ -85,88 +56,54 @@ function mapDbToSummary(row: {
 const GEOPOLITICS_NEWSAPI_QUERY =
   'geopolitics OR "international relations" OR "foreign policy" OR diplomacy';
 
-// Also used by pulse-ingest.ts with per-category queries.
-export async function fetchFromNewsApi(
-  apiKey: string,
-  rawQuery: string = GEOPOLITICS_NEWSAPI_QUERY,
-): Promise<SourceArticle[]> {
-  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .split('T')[0];
-  const query = encodeURIComponent(rawQuery);
-  const url =
-    `https://newsapi.org/v2/everything` +
-    `?q=${query}` +
-    `&language=en` +
-    `&sortBy=publishedAt` +
-    `&from=${twoDaysAgo}` +
-    `&pageSize=20` +
-    `&apiKey=${apiKey}`;
+// What counts as a geopolitics story. detectImportance is a finance list (Fed,
+// CPI, earnings...), so on its own it skips wars and ceasefires and leads this
+// briefing with market stories.
+const GEOPOLITICS_STORY_PATTERN = new RegExp(
+  '\\b(' +
+    [
+      'sanction(s|ed)?', 'ceasefire', 'truce', 'treaty', 'invasion', 'coup', 'nato', 'military',
+      'troops', 'missiles?', 'air ?strikes?', 'drone (attack|strike)s?', 'houthis?', 'hezbollah',
+      'hamas', 'militia', 'diplomacy', 'diplomatic', 'foreign (minister|policy)', 'united nations',
+      'security council', 'summit', 'tariffs?', 'opec', 'nuclear', 'embassy',
+    ].join('|') +
+    ')\\b',
+  'i',
+);
 
-  const res = await fetch(url, { next: { revalidate: 0 } });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`NewsAPI error ${res.status}: ${body}`);
-  }
-  const data = (await res.json()) as NewsApiResponse;
-  return data.articles.map((a) => ({
-    title: a.title ?? 'Untitled',
-    url: a.url ?? '',
-    source: a.source.name ?? 'Unknown',
-    publishedAt: a.publishedAt ?? new Date().toISOString(),
-    description: a.description ?? undefined,
-  }));
+export function isGeopoliticsStory(text: string): boolean {
+  return GEOPOLITICS_STORY_PATTERN.test(text);
 }
 
-// Also used by pulse-ingest.ts.
-export async function fetchFromFinnhub(apiKey: string): Promise<SourceArticle[]> {
-  const url =
-    `https://finnhub.io/api/v1/news` +
-    `?category=general` +
-    `&token=${apiKey}`;
-
-  const res = await fetch(url, { next: { revalidate: 0 } });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Finnhub error ${res.status}: ${body}`);
-  }
-  const data = (await res.json()) as FinnhubNewsArticle[];
-  return data.map((a) => ({
-    title: a.headline || 'Untitled',
-    url: a.url || '',
-    source: a.source || 'Finnhub',
-    publishedAt: new Date(a.datetime * 1000).toISOString(),
-    description: a.summary || undefined,
-  }));
-}
+const STORIES_PER_BRIEFING = 5;
+const RSS_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 export async function fetchTopGeopoliticsArticles(): Promise<SourceArticle[]> {
-  const newsApiKey = process.env.NEWS_API_KEY;
-  const finnhubKey = process.env.FINNHUB_KEY;
+  const { articles, errors } = await fetchBriefingSources(GEOPOLITICS_NEWSAPI_QUERY, '[geo-pipeline]');
+  const options = { isPrimary: isGeopoliticsStory, providerErrors: errors };
 
-  if (!newsApiKey) throw new Error('NEWS_API_KEY environment variable is not set');
-  if (!finnhubKey) throw new Error('FINNHUB_KEY environment variable is not set');
-
-  const [newsApiResult, finnhubResult] = await Promise.allSettled([
-    fetchFromNewsApi(newsApiKey),
-    fetchFromFinnhub(finnhubKey),
-  ]);
-
-  const newsApiArticles = newsApiResult.status === 'fulfilled' ? newsApiResult.value : [];
-  const finnhubArticles = finnhubResult.status === 'fulfilled' ? finnhubResult.value : [];
-
-  if (newsApiResult.status === 'rejected') {
-    console.error('[geo-pipeline] NewsAPI fetch failed:', newsApiResult.reason);
+  // Too little to work with, usually because a provider is down or out of
+  // quota: top up from the free world-news RSS feeds.
+  if (rankImportantArticles(articles, detectImportance, options).length < STORIES_PER_BRIEFING) {
+    const rss = await fetchRssStories(PULSE_RSS_FEEDS, RSS_MAX_AGE_MS, '[geo-pipeline]');
+    console.warn(`[geo-pipeline] too few stories from NewsAPI/Finnhub, added ${rss.length} from RSS`);
+    articles.push(
+      ...rss
+        .filter((s) => s.title && s.url && !Number.isNaN(s.publishedAt.getTime()))
+        .map((s) => ({
+          title: s.title,
+          url: s.url,
+          source: s.source,
+          publishedAt: s.publishedAt.toISOString(),
+          description: s.snippet || undefined,
+        })),
+    );
   }
-  if (finnhubResult.status === 'rejected') {
-    console.error('[geo-pipeline] Finnhub fetch failed:', finnhubResult.reason);
-  }
 
-  return selectImportantArticles(
-    [...newsApiArticles, ...finnhubArticles],
-    detectImportance,
-    'geopolitics',
-  );
+  return selectImportantArticles(articles, detectImportance, 'geopolitics', {
+    ...options,
+    limit: STORIES_PER_BRIEFING,
+  });
 }
 
 export async function generateSummaryArticle(

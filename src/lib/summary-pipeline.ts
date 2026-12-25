@@ -810,11 +810,19 @@ export function parseClaudeJson<T>(text: string): T {
   return JSON.parse(cleaned) as T;
 }
 
-export function selectImportantArticles<T extends SourceArticleLike>(
+interface SelectOptions {
+  /** Stories squarely on this section's beat; ranked ahead of merely "important" ones. */
+  isPrimary?: (text: string) => boolean;
+  /** Providers that failed this run, quoted in the error when nothing is left. */
+  providerErrors?: string[];
+  limit?: number;
+}
+
+/** Deduped eligible stories: on-beat ones first, then "important" ones, newest first in each. */
+export function rankImportantArticles<T extends SourceArticleLike>(
   articles: T[],
   detectImportance: (text: string) => number,
-  domainLabel: string,
-  limit = 5,
+  { isPrimary }: SelectOptions = {},
 ): T[] {
   const seenUrls = new Set<string>();
   const deduped: T[] = [];
@@ -835,15 +843,31 @@ export function selectImportantArticles<T extends SourceArticleLike>(
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
   );
 
-  const important = sorted.filter(
-    (article) => detectImportance(`${article.title} ${article.description ?? ''}`) === 2,
-  );
+  const primary: T[] = [];
+  const important: T[] = [];
+  for (const article of sorted) {
+    const text = `${article.title} ${article.description ?? ''}`;
+    if (isPrimary?.(text)) primary.push(article);
+    else if (detectImportance(text) === 2) important.push(article);
+  }
+  return [...primary, ...important];
+}
 
-  if (important.length === 0) {
+export function selectImportantArticles<T extends SourceArticleLike>(
+  articles: T[],
+  detectImportance: (text: string) => number,
+  domainLabel: string,
+  options: SelectOptions = {},
+): T[] {
+  const ranked = rankImportantArticles(articles, detectImportance, options);
+
+  if (ranked.length === 0) {
+    const errors = options.providerErrors ?? [];
     throw new Error(
-      `No "important" (priority-dot important) ${domainLabel} articles found across configured providers in the last 2 days. Pipeline aborted — will retry on next cron run.`,
+      `No usable ${domainLabel} stories among ${articles.length} fetched from the last 2 days. ` +
+        (errors.length ? `Provider errors: ${errors.join('; ')}.` : 'All news providers responded.'),
     );
   }
 
-  return important.slice(0, limit);
+  return ranked.slice(0, options.limit ?? 5);
 }

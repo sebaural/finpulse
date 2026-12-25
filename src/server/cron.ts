@@ -65,6 +65,10 @@ export type ContentCronResult =
   | { section: ContentSection; success: true; article: GeneratedArticle }
   | { section: ContentSection; success: false; error: string };
 
+// A section takes 40-80s and the route is killed at 300s, so don't start a retry
+// later than this.
+const SECTION_RETRY_CUTOFF_MS = 200_000;
+
 export async function runDailyContentPipelines(): Promise<ContentCronResult[]> {
   const pipelines: { section: ContentSection; run: () => Promise<GeneratedArticle> }[] = [
     { section: 'geopolitics', run: runDailyGeopoliticsPipeline },
@@ -92,17 +96,32 @@ export async function runDailyContentPipelines(): Promise<ContentCronResult[]> {
     // pulse-service.ts for why it's split into two invocations.
   ];
 
-  const results: ContentCronResult[] = [];
-  for (const { section, run } of pipelines) {
+  const startedAt = Date.now();
+  const runSection = async ({ section, run }: (typeof pipelines)[number]): Promise<ContentCronResult> => {
     try {
-      const article = await run(); // sequential — one section at a time
-      results.push({ section, success: true, article });
+      return { section, success: true, article: await run() };
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       console.error(`[content-cron] [${section}] ${error}`);
-      results.push({ section, success: false, error });
+      return { section, success: false, error };
     }
+  };
+
+  const results: ContentCronResult[] = [];
+  for (const pipeline of pipelines) results.push(await runSection(pipeline)); // sequential
+
+  // News providers sometimes fail for just the first minute after 15:00 UTC, so
+  // give each failed section one more go now that the others are done.
+  for (const [i, pipeline] of pipelines.entries()) {
+    if (results[i].success) continue;
+    if (Date.now() - startedAt >= SECTION_RETRY_CUTOFF_MS) {
+      console.warn(`[content-cron] [${pipeline.section}] no time left to retry`);
+      continue;
+    }
+    console.log(`[content-cron] [${pipeline.section}] retrying`);
+    results[i] = await runSection(pipeline);
   }
+
   const failed = results.filter((r) => !r.success);
   if (failed.length) {
     await sendPipelineAlert(
