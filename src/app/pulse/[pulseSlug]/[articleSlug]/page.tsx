@@ -107,12 +107,6 @@ export default async function PulseArticlePage({ params }: ArticlePageProps) {
         <div className="pulse-article-proper">
 
          
-          <Breadcrumbs
-            items={[
-              { name: `${config.label} Pulse`, href: `/pulse/${pulseSlug}` },
-              { name: article.title, href: articlePath },
-            ]}
-          />
           {breadcrumbDate ? <p className="pulse-crumb-date">{breadcrumbDate}</p> : null}
           <h1>{article.title}</h1>
           <AiNotice scope="article" />
@@ -183,6 +177,12 @@ export default async function PulseArticlePage({ params }: ArticlePageProps) {
         </div>
 
       </main>
+      <Breadcrumbs
+        items={[
+          { name: `${config.label} Pulse`, href: `/pulse/${pulseSlug}` },
+          { name: article.title, href: articlePath },
+        ]}
+      />
     </>
   );
 }

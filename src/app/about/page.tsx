@@ -55,7 +55,6 @@ export default function AboutPage() {
         dangerouslySetInnerHTML={{ __html: jsonLd(aboutGraph) }}
       />
       <main className="page about-page">
-        <Breadcrumbs items={[{ name: 'About', href: '/about' }]} />
         {/* Hero */}
         <div className="about-hero">
           <span className="about-eyebrow">Who We Are</span>
@@ -284,6 +283,7 @@ export default function AboutPage() {
           </aside>
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'About', href: '/about' }]} />
     </>
   );
 }

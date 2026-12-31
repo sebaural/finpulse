@@ -99,20 +99,15 @@ export default async function TechArticlePage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }}
       />
-      <TechPageClient
-        articles={articles}
-        initialArticleId={article.id}
-        breadcrumbs={
-          <Breadcrumbs
-            items={[
-              { name: 'Tech', href: '/tech' },
-              { name: article.title, href: articleUrl.slice(SITE_URL.length) },
-            ]}
-          />
-        }
-      />
+      <TechPageClient articles={articles} initialArticleId={article.id} />
       <AuthorBioCard />
       <RelatedBriefings currentSlug={article.slug} currentTags={article.tags} />
+      <Breadcrumbs
+        items={[
+          { name: 'Tech', href: '/tech' },
+          { name: article.title, href: articleUrl.slice(SITE_URL.length) },
+        ]}
+      />
     </>
   );
 }

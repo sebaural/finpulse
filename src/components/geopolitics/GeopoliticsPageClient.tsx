@@ -1,7 +1,7 @@
 // src/components/geopolitics/GeopoliticsPageClient.tsx
 'use client';
 
-import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { SummaryArticle } from '@/types/geopolitics';
@@ -10,7 +10,6 @@ import NavMenu from '@/components/topNav/NavMenu';
 import './geopolitics.css';
 
 interface Props {
-  breadcrumbs?: ReactNode;
   articles: SummaryArticle[];
   initialArticleId?: string;
 }
@@ -64,7 +63,7 @@ function renderSummary(summary: string): ReactElement[] {
   });
 }
 
-export default function GeopoliticsPageClient({ articles, initialArticleId, breadcrumbs }: Props) {
+export default function GeopoliticsPageClient({ articles, initialArticleId }: Props) {
   const [selected, setSelected] = useState<SummaryArticle | null>(
     (initialArticleId ? (articles.find((a) => a.id === initialArticleId) ?? articles[0]) : articles[0]) ?? null,
   );
@@ -176,7 +175,6 @@ export default function GeopoliticsPageClient({ articles, initialArticleId, brea
 
           {/* Main */}
           <main className="geo-main">
-            {breadcrumbs}
             {!selected ? (
               <div className="geo-empty">
                 <span className="geo-empty-globe">🌐</span>

@@ -73,7 +73,6 @@ export default async function Page({ searchParams }: Props) {
       </header>
 
       <main className="page deep-dive-page">
-        <Breadcrumbs items={[{ name: 'Deep-Dive Analysis', href: PATH }]} />
         <div className="deep-dive-layout">
           <div className="deep-dive-main">
             <section className="deep-dive-hero">
@@ -139,6 +138,7 @@ export default async function Page({ searchParams }: Props) {
           </aside>
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'Deep-Dive Analysis', href: PATH }]} />
     </>
   );
 }

@@ -64,7 +64,6 @@ export default function TermsContent() {
     <>
       <SiteHeader />
       <main className="page legal-page">
-        <Breadcrumbs items={[{ name: 'Terms of Use', href: '/terms' }]} />
       <div className="legal-header">
         <span className="legal-eyebrow">Legal</span>
         <h1 className="legal-h1">Terms of Use</h1>
@@ -310,6 +309,7 @@ export default function TermsContent() {
         </article>
       </div>
     </main>
+      <Breadcrumbs items={[{ name: 'Terms of Use', href: '/terms' }]} />
     </>
   );
 }

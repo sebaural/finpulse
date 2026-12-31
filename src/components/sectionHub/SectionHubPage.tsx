@@ -51,7 +51,6 @@ export default function SectionHubPage({ vertical, label, heading, intro, data, 
         </div>
 
         <main className="geo-main">
-          <Breadcrumbs items={[{ name: label, href: `/${vertical}` }]} />
           <h1 className="geo-headline">
             {heading}
             {page > 1 && <span className="section-hub-pagenum"> — Page {page}</span>}
@@ -123,6 +122,7 @@ export default function SectionHubPage({ vertical, label, heading, intro, data, 
           )}
         </main>
       </div>
+      <Breadcrumbs items={[{ name: label, href: `/${vertical}` }]} />
     </>
   );
 }

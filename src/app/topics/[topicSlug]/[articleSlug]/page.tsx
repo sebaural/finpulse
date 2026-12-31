@@ -190,13 +190,6 @@ export default async function ArticleSpokePage({ params }: Props) {
 
         <main className="topics-main">
           <article className="topics-article">
-            <Breadcrumbs
-              items={[
-                { name: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
-                { name: topic.name, href: `/topics/${topicSlug}` },
-                { name: data.title, href: `/topics/${topicSlug}/${articleSlug}` },
-              ]}
-            />
             <div className="topics-article-meta">
               <Link href={`/topics/${topicSlug}`} className="topics-region-badge">
                 {`See All ${topicSlug} Articles`}
@@ -261,6 +254,13 @@ export default async function ArticleSpokePage({ params }: Props) {
       {/* Cross-article internal linking. Rendered OUTSIDE .topics-root so it carries
           its own theme tokens via .related-root (same as the vertical pages). */}
       <RelatedBriefings currentSlug={articleSlug} currentTags={tags} />
+      <Breadcrumbs
+        items={[
+          { name: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
+          { name: topic.name, href: `/topics/${topicSlug}` },
+          { name: data.title, href: `/topics/${topicSlug}/${articleSlug}` },
+        ]}
+      />
     </>
   );
 }

@@ -312,7 +312,6 @@ export default function PageClient({ initialArticles, macroInitial }: PageClient
       <PulseHeader />
 
       <main className="live-feed-page">
-        <Breadcrumbs items={[{ name: 'Live Feed', href: '/live-feed' }]} />
         <div className="live-feed-layout">
           <div className="live-feed-main">
             <div className="controls-holder" ref={controlsHolderRef}>
@@ -389,6 +388,7 @@ export default function PageClient({ initialArticles, macroInitial }: PageClient
           onClose={() => setShowMarketModal(false)}
         />
       )}
+      <Breadcrumbs items={[{ name: 'Live Feed', href: '/live-feed' }]} />
     </>
   );
 }

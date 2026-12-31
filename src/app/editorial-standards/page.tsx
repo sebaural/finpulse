@@ -208,7 +208,6 @@ export default function EditorialStandardsPage() {
     <>
       <SiteHeader />
       <main className="page disclaimer-page">
-        <Breadcrumbs items={[{ name: 'Editorial Standards', href: '/editorial-standards' }]} />
         <aside className="disclaimer-hero" aria-label="Editorial standards">
           <div className="disclaimer-hero-inner">
             <span className="disclaimer-hero-icon" aria-hidden="true">◈</span>
@@ -239,6 +238,7 @@ export default function EditorialStandardsPage() {
           ))}
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'Editorial Standards', href: '/editorial-standards' }]} />
     </>
   );
 }

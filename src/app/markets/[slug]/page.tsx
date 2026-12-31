@@ -100,20 +100,15 @@ export default async function MarketsArticlePage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }}
       />
-      <MarketsPageClient
-        articles={articles}
-        initialArticleId={article.id}
-        breadcrumbs={
-          <Breadcrumbs
-            items={[
-              { name: 'Markets', href: '/markets' },
-              { name: article.title, href: articleUrl.slice(SITE_URL.length) },
-            ]}
-          />
-        }
-      />
+      <MarketsPageClient articles={articles} initialArticleId={article.id} />
       <AuthorBioCard />
       <RelatedBriefings currentSlug={article.slug} currentTags={article.tags} />
+      <Breadcrumbs
+        items={[
+          { name: 'Markets', href: '/markets' },
+          { name: article.title, href: articleUrl.slice(SITE_URL.length) },
+        ]}
+      />
     </>
   );
 }

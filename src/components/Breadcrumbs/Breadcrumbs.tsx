@@ -8,7 +8,11 @@ export interface Crumb {
   href: string;
 }
 
-/** Visible trail plus matching BreadcrumbList markup. "Home" is added; the last item is the current page. */
+/**
+ * Visible trail plus matching BreadcrumbList markup. "Home" is added; the last
+ * item is the current page. Render it as the last element of the page, so it
+ * sits just above the footer.
+ */
 export default function Breadcrumbs({ items }: { items: Crumb[] }) {
   const trail = [{ name: 'Home', href: '/' }, ...items];
   const schema = breadcrumbSchema(

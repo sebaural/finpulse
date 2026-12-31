@@ -99,20 +99,15 @@ export default async function GeopoliticsArticlePage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }}
       />
-      <GeopoliticsPageClient
-        articles={articles}
-        initialArticleId={article.id}
-        breadcrumbs={
-          <Breadcrumbs
-            items={[
-              { name: 'Geopolitics', href: '/geopolitics' },
-              { name: article.title, href: articleUrl.slice(SITE_URL.length) },
-            ]}
-          />
-        }
-      />
+      <GeopoliticsPageClient articles={articles} initialArticleId={article.id} />
       <AuthorBioCard />
       <RelatedBriefings currentSlug={article.slug} currentTags={article.tags} />
+      <Breadcrumbs
+        items={[
+          { name: 'Geopolitics', href: '/geopolitics' },
+          { name: article.title, href: articleUrl.slice(SITE_URL.length) },
+        ]}
+      />
     </>
   );
 }

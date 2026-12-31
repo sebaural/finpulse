@@ -101,7 +101,6 @@ export default async function OverviewPage({ searchParams }: Props) {
         ) : (
           <div className="overview-layout">
             <div className="overview-page-header">
-              <Breadcrumbs items={[{ name: 'Overview', href: '/overview' }]} />
               <h1 className="overview-headline">Daily Global Geopolitics Briefing</h1>
               <p className="overview-subtitle">
                 The day&rsquo;s most consequential developments across five regions, synthesized
@@ -142,6 +141,7 @@ export default async function OverviewPage({ searchParams }: Props) {
           </div>
         )}
       </div>
+      <Breadcrumbs items={[{ name: 'Overview', href: '/overview' }]} />
     </>
   );
 }

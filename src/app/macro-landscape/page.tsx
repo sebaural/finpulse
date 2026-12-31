@@ -43,7 +43,6 @@ export default async function Page() {
       </header>
 
       <main className="page macro-landscape-page">
-        <Breadcrumbs items={[{ name: 'The Macro Landscape', href: '/macro-landscape' }]} />
         <div className="macro-landscape-layout">
           <div className="macro-landscape-main">
             <AiNotice scope="section" />
@@ -81,6 +80,7 @@ export default async function Page() {
           </aside>
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'The Macro Landscape', href: '/macro-landscape' }]} />
     </>
   );
 }

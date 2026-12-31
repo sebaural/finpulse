@@ -75,7 +75,6 @@ export default async function AuthorPage({ params }: Props) {
       />
 
       <main className="author-profile">
-        <Breadcrumbs items={[{ name: author.name, href: `/authors/${author.slug}` }]} />
         <header className="author-profile-hero">
           <div className="author-profile-avatar">
             {author.avatarUrl ? (
@@ -146,6 +145,7 @@ export default async function AuthorPage({ params }: Props) {
           </section>
         ) : null}
       </main>
+      <Breadcrumbs items={[{ name: author.name, href: `/authors/${author.slug}` }]} />
     </>
   );
 }

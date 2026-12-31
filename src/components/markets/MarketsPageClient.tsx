@@ -1,7 +1,7 @@
 // src/components/markets/MarketsPageClient.tsx
 'use client';
 
-import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { SummaryArticle } from '@/types/markets';
@@ -10,7 +10,6 @@ import NavMenu from '@/components/topNav/NavMenu';
 import '@/components/geopolitics/geopolitics.css';
 
 interface Props {
-  breadcrumbs?: ReactNode;
   articles: SummaryArticle[];
   initialArticleId?: string;
 }
@@ -64,7 +63,7 @@ function renderSummary(summary: string): ReactElement[] {
   });
 }
 
-export default function MarketsPageClient({ articles, initialArticleId, breadcrumbs }: Props) {
+export default function MarketsPageClient({ articles, initialArticleId }: Props) {
   const [selected, setSelected] = useState<SummaryArticle | null>(
     (initialArticleId ? (articles.find((a) => a.id === initialArticleId) ?? articles[0]) : articles[0]) ?? null,
   );
@@ -173,7 +172,6 @@ export default function MarketsPageClient({ articles, initialArticleId, breadcru
 
           {/* Main */}
           <main className="geo-main">
-            {breadcrumbs}
             {!selected ? (
               <div className="geo-empty">
                 <span className="geo-empty-globe">📈</span>

@@ -80,12 +80,6 @@ export default async function TopicHubPage({ params }: Props) {
         </div>
 
         <main className="geo-main">
-          <Breadcrumbs
-            items={[
-              { name: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
-              { name: topic.name, href: `/topics/${topicSlug}` },
-            ]}
-          />
           <article>
             <h1 className="geo-headline">{topic.name}</h1>
             <hr className="geo-rule" />
@@ -112,6 +106,12 @@ export default async function TopicHubPage({ params }: Props) {
           </article>
         </main>
       </div>
+      <Breadcrumbs
+        items={[
+          { name: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
+          { name: topic.name, href: `/topics/${topicSlug}` },
+        ]}
+      />
     </>
   );
 }

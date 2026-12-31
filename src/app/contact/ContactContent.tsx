@@ -86,7 +86,6 @@ export default function ContactContent() {
     <>
       <SiteHeader />
       <main className="page contact-page">
-        <Breadcrumbs items={[{ name: 'Contact', href: '/contact' }]} />
         <div className="contact-header">
           <span className="contact-eyebrow">Get in Touch</span>
           <h1 className="contact-h1">Contact Us</h1>
@@ -276,6 +275,7 @@ export default function ContactContent() {
           </aside>
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'Contact', href: '/contact' }]} />
     </>
   );
 }

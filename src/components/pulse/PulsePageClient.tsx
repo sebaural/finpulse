@@ -41,7 +41,6 @@ export function PulsePageClient({
       <PulseHeader />
       <main className="pulse-page">
         <div className="pulse-container">
-          <Breadcrumbs items={[{ name: title, href: `/pulse/${config.pulseSlug}` }]} />
           <div className="pulse-head">
             <p className="pulse-kicker">News Pulse</p>
             <h1>{title}</h1>
@@ -94,6 +93,7 @@ export function PulsePageClient({
           )}
         </div>
       </main>
+      <Breadcrumbs items={[{ name: title, href: `/pulse/${config.pulseSlug}` }]} />
     </>
   );
 }

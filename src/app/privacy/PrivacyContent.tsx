@@ -64,7 +64,6 @@ export default function PrivacyContent() {
     <>
       <SiteHeader />
       <main className="page legal-page">
-        <Breadcrumbs items={[{ name: 'Privacy Policy', href: '/privacy' }]} />
       <div className="legal-header">
         <span className="legal-eyebrow">Legal</span>
         <h1 className="legal-h1">Privacy Policy</h1>
@@ -292,6 +291,7 @@ export default function PrivacyContent() {
         </article>
       </div>
     </main>
+      <Breadcrumbs items={[{ name: 'Privacy Policy', href: '/privacy' }]} />
     </>
   );
 }

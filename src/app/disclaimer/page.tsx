@@ -39,7 +39,6 @@ export default function DisclaimerPage() {
     <>
       <SiteHeader />
       <main className="page disclaimer-page">
-        <Breadcrumbs items={[{ name: 'Disclaimer', href: '/disclaimer' }]} />
         {/* Hero — breaking-news style callout */}
         <aside className="disclaimer-hero" aria-label="Important disclaimer">
           <div className="disclaimer-hero-inner">
@@ -71,6 +70,7 @@ export default function DisclaimerPage() {
           ))}
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'Disclaimer', href: '/disclaimer' }]} />
     </>
   );
 }

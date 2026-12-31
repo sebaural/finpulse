@@ -100,7 +100,6 @@ export default function DataSourcesPage() {
     <>
       <SiteHeader />
       <main className="page disclaimer-page">
-        <Breadcrumbs items={[{ name: 'Data Sources', href: '/data-sources' }]} />
         <aside className="disclaimer-hero" aria-label="Data sources">
           <div className="disclaimer-hero-inner">
             <span className="disclaimer-hero-icon" aria-hidden="true">◈</span>
@@ -131,6 +130,7 @@ export default function DataSourcesPage() {
           ))}
         </div>
       </main>
+      <Breadcrumbs items={[{ name: 'Data Sources', href: '/data-sources' }]} />
     </>
   );
 }
