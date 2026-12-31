@@ -1,0 +1,11 @@
+.ai-notice {
+  margin: 0 0 18px;
+  font-family: 'Fira Sans', sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #9aa3b2;
+}
+.ai-notice a {
+  color: var(--accent);
+  text-decoration: underline;
+}

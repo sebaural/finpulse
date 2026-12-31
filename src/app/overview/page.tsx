@@ -3,9 +3,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getPrisma } from '@/lib/db';
-import { buildMetadata, jsonLd, breadcrumbSchema, canonicalUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import type { OverviewCategorySlug } from '@/lib/overview-categories';
 import type { OverviewDayView } from '@/types/overview';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
 import OverviewFeed from '@/components/overview/OverviewFeed';
 import SubscribeCta from '@/components/overview/SubscribeCta/SubscribeCta';
@@ -79,21 +81,12 @@ export default async function OverviewPage({ searchParams }: Props) {
     })),
   }));
 
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: 'Overview', url: canonicalUrl('/overview') },
-  ]);
 
   const hasNewer = currentPage > 1;
   const hasOlder = currentPage < totalPages;
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
-
       <SiteHeader />
 
       <div className="overview-root">
@@ -108,11 +101,13 @@ export default async function OverviewPage({ searchParams }: Props) {
         ) : (
           <div className="overview-layout">
             <div className="overview-page-header">
+              <Breadcrumbs items={[{ name: 'Overview', href: '/overview' }]} />
               <h1 className="overview-headline">Daily Global Geopolitics Briefing</h1>
               <p className="overview-subtitle">
                 The day&rsquo;s most consequential developments across five regions, synthesized
                 from multiple sources. Updated weekdays.
               </p>
+              <AiNotice scope="section" />
             </div>
 
             <main className="overview-main">

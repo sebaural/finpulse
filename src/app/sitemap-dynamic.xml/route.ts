@@ -1,33 +1,18 @@
 import { NextResponse } from 'next/server';
 import { getPrisma } from '@/lib/db';
 import { SITE_URL } from '@/lib/seo';
-import { canonicalizeSlug, toSlug } from '@/lib/summary-pipeline';
+import { isDeepDive } from '@/lib/topics-service';
 import { hasBannedPhrase } from '@/lib/pulse-quality';
 
 // Revalidate every 12 hours on Vercel
 export const revalidate = 43200;
 
-type ArticleRow = { slug: string; title: string; updatedAt: Date };
-
-function buildEntry(
-  section: 'geopolitics' | 'markets' | 'tech',
-  row: ArticleRow,
-): string {
-  // The legacy page's canonical uses the accent-free form (détente → detente).
-  const slug = row.slug ? canonicalizeSlug(row.slug) : toSlug(row.title);
-  const loc = `${SITE_URL}/${section}/${slug}`;
-  const mod = row.updatedAt.toISOString();
-  return (
-    `  <url>\n` +
-    `    <loc>${loc}</loc>\n` +
-    `    <lastmod>${mod}</lastmod>\n` +
-    `    <changefreq>daily</changefreq>\n` +
-    `    <priority>0.7</priority>\n` +
-    `  </url>\n`
-  );
-}
-
-type TopicArticleRow = { slug: string; updatedAt: Date; topic: { slug: string } | null };
+type TopicArticleRow = {
+  slug: string;
+  updatedAt: Date;
+  topic: { slug: string } | null;
+  sourceArticles: unknown;
+};
 
 type PulseRow = { pulseSlug: string; articleSlug: string; updatedAt: Date };
 type PulseSitemapRow = PulseRow & { title: string; summary: string | null; body: string | null };
@@ -115,12 +100,11 @@ async function safeQuery<T>(label: string, fn: () => Promise<T[]>): Promise<T[]>
 
 export async function GET() {
   const prisma = getPrisma();
-  const select = { slug: true, title: true, updatedAt: true } as const;
-
   const topicSelect = {
     slug: true,
     updatedAt: true,
     topic: { select: { slug: true } },
+    sourceArticles: true,
   } as const;
   const topicWhere = { NOT: { topicId: null } } as const;
 
@@ -137,53 +121,24 @@ export async function GET() {
   // concurrently via Promise.all around the already-caught promises — so
   // this Promise.all can never reject, since every individual promise
   // resolves to either real rows or an empty array on failure.
-  // Topic-linked rows that have their own /topics/ storyline copy: the legacy
-  // briefing URL is then a distinct, self-canonical page and is listed too.
-  const distinctWhere = { topicId: { not: null }, topicSummary: { not: null } };
-
-  const [
-    geopolitics, markets, tech, pulse, geoTopics, marketTopics, techTopics,
-    geoDistinct, marketDistinct, techDistinct,
-  ] =
-    await Promise.all([
-      // topicId: null — topic-linked rows are submitted only via buildTopicEntry
-      // below, at their canonical /topics/... URL, so we never double-submit
-      // the same article at two URLs in the same sitemap.
-      safeQuery<ArticleRow>('geopolitics', () =>
-        prisma.geopoliticsArticle.findMany({ where: { topicId: null }, select, orderBy: { updatedAt: 'desc' } }),
-      ),
-      safeQuery<ArticleRow>('markets', () =>
-        prisma.marketsArticle.findMany({ where: { topicId: null }, select, orderBy: { updatedAt: 'desc' } }),
-      ),
-      safeQuery<ArticleRow>('tech', () =>
-        prisma.techArticle.findMany({ where: { topicId: null }, select, orderBy: { updatedAt: 'desc' } }),
-      ),
-      safeQuery<PulseSitemapRow>('pulse', () =>
-        prisma.pulseArticle.findMany({
-          where: { createdAt: { gte: PULSE_SITEMAP_SINCE } },
-          select: pulseSelect,
-          orderBy: { updatedAt: 'desc' },
-        }),
-      ),
-      safeQuery<TopicArticleRow>('geopolitics-topics', () =>
-        prisma.geopoliticsArticle.findMany({ where: topicWhere, select: topicSelect }),
-      ),
-      safeQuery<TopicArticleRow>('markets-topics', () =>
-        prisma.marketsArticle.findMany({ where: topicWhere, select: topicSelect }),
-      ),
-      safeQuery<TopicArticleRow>('tech-topics', () =>
-        prisma.techArticle.findMany({ where: topicWhere, select: topicSelect }),
-      ),
-      safeQuery<ArticleRow>('geopolitics-distinct', () =>
-        prisma.geopoliticsArticle.findMany({ where: distinctWhere, select, orderBy: { updatedAt: 'desc' } }),
-      ),
-      safeQuery<ArticleRow>('markets-distinct', () =>
-        prisma.marketsArticle.findMany({ where: distinctWhere, select, orderBy: { updatedAt: 'desc' } }),
-      ),
-      safeQuery<ArticleRow>('tech-distinct', () =>
-        prisma.techArticle.findMany({ where: distinctWhere, select, orderBy: { updatedAt: 'desc' } }),
-      ),
-    ]);
+  const [pulse, geoTopics, marketTopics, techTopics] = await Promise.all([
+    safeQuery<PulseSitemapRow>('pulse', () =>
+      prisma.pulseArticle.findMany({
+        where: { createdAt: { gte: PULSE_SITEMAP_SINCE } },
+        select: pulseSelect,
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ),
+    safeQuery<TopicArticleRow>('geopolitics-topics', () =>
+      prisma.geopoliticsArticle.findMany({ where: topicWhere, select: topicSelect }),
+    ),
+    safeQuery<TopicArticleRow>('markets-topics', () =>
+      prisma.marketsArticle.findMany({ where: topicWhere, select: topicSelect }),
+    ),
+    safeQuery<TopicArticleRow>('tech-topics', () =>
+      prisma.techArticle.findMany({ where: topicWhere, select: topicSelect }),
+    ),
+  ]);
 
   // Some verticals hold several rows with the same slug under one topic; they
   // all resolve to a single /topics/ URL, so emit each URL only once.
@@ -196,24 +151,13 @@ export async function GET() {
     return true;
   });
 
-  // A topic-less legacy row whose slug is shared with a topic-linked row
-  // renders that row, so its canonical points at /topics/ — listing it would
-  // submit a non-canonical URL. Only self-canonical legacy URLs go in.
-  const topicLinkedSlugs = new Set(topicRows.map((r) => canonicalizeSlug(r.slug)));
-  const selfCanonical = (r: ArticleRow) =>
-    !r.slug || !topicLinkedSlugs.has(canonicalizeSlug(r.slug));
-
   let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
   xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-  xml += geopolitics.filter(selfCanonical).map((r) => buildEntry('geopolitics', r)).join('');
-  xml += markets.filter(selfCanonical).map((r) => buildEntry('markets', r)).join('');
-  xml += tech.filter(selfCanonical).map((r) => buildEntry('tech', r)).join('');
-  xml += geoDistinct.map((r) => buildEntry('geopolitics', r)).join('');
-  xml += marketDistinct.map((r) => buildEntry('markets', r)).join('');
-  xml += techDistinct.map((r) => buildEntry('tech', r)).join('');
   xml += pulse.filter(isPulseSitemapWorthy).map(buildPulseEntry).join('');
   xml += buildTopicHubEntries(topicRows);
-  xml += topicRows.map(buildTopicEntry).join('');
+  // The older daily briefings stay live, indexable and linked from the hubs, but
+  // aren't submitted: the sitemap points Google at the stronger pages only.
+  xml += topicRows.filter((r) => isDeepDive(r.sourceArticles)).map(buildTopicEntry).join('');
   xml += `</urlset>`;
 
   // Note: the route itself no longer has a top-level try/catch. It doesn't

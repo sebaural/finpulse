@@ -63,6 +63,15 @@
   color: var(--muted);
 }
 
+.site-footer .footer-ai {
+  margin: 0 0 8px;
+  color: #9aa3b2;
+}
+
+.site-footer .footer-ai a {
+  color: var(--accent);
+}
+
 @media (max-width: 960px) {
   .site-footer {
     padding: 20px 16px;

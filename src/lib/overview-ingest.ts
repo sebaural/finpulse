@@ -189,7 +189,7 @@ function groupSimilarStories(stories: RawStory[]): RawStory[][] {
 // Reuters story arriving via both reuters.com and Google News counts twice.
 const REDIRECT_HOSTS = new Set(['news.google.com']);
 
-function outletKey(story: RawStory): string {
+export function outletKey(story: RawStory): string {
   try {
     const host = new URL(story.url).hostname.replace(/^www\./, '');
     return REDIRECT_HOSTS.has(host) ? story.source.toLowerCase() : host;

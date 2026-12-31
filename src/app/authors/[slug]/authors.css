@@ -78,19 +78,6 @@
   color: var(--text);
 }
 
-.author-profile-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 500;
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  border-radius: 999px;
-  padding: 4px 10px;
-}
-
 .author-profile-title {
   font-family: 'Inconsolata', monospace;
   font-size: 12px;

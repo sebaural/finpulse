@@ -16,15 +16,7 @@ type NavItem =
 
 const NAV_ITEMS: NavItem[] = [
   { kind: 'link', label: 'Home', href: '/' },
-  {
-    kind: 'group',
-    label: 'Summaries',
-    children: [
-      { label: 'Geopolitics', href: '/geopolitics' },
-      { label: 'Markets', href: '/markets' },
-      { label: 'Tech', href: '/tech' },
-    ],
-  },
+  { kind: 'link', label: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
   {
     kind: 'group',
     label: 'News Pulse',
@@ -37,7 +29,6 @@ const NAV_ITEMS: NavItem[] = [
   { kind: 'link', label: 'Overview', href: '/overview' },
 ];
 
-const SUMMARY_HREFS = new Set(['/geopolitics', '/markets', '/tech']);
 // ──────────────────────────────────────────────────────────────────────────
 
 function isActive(href: string, pathname: string): boolean {
@@ -110,7 +101,6 @@ export default function NavMenu({ variant = 'dark' }: { variant?: 'dark' | 'ligh
                       href={item.href}
                       className={`nav-desktop-link${isActive(item.href, pathname) ? ' active' : ''}`}
                     >
-                      {SUMMARY_HREFS.has(item.href) && <span className="nav-dot" aria-hidden="true" />}
                       {item.label}
                     </Link>
                   </li>
@@ -119,7 +109,6 @@ export default function NavMenu({ variant = 'dark' }: { variant?: 'dark' | 'ligh
             }
 
             return (
-              item.label === 'News Pulse' ? (
                 <Fragment key={item.label}>
                   <li className="nav-desktop-sep" role="none" />
                   <li
@@ -150,25 +139,6 @@ export default function NavMenu({ variant = 'dark' }: { variant?: 'dark' | 'ligh
                     </ul>
                   </li>
                 </Fragment>
-              ) : (
-                <Fragment key={item.label}>
-                  {item.children.map((child, idx) => (
-                    <Fragment key={child.href}>
-                      {idx > 0 && <li className="nav-desktop-sep" role="none" />}
-                      <li role="none">
-                        <Link
-                          role="menuitem"
-                          href={child.href}
-                          className={`nav-desktop-link${isActive(child.href, pathname) ? ' active' : ''}`}
-                        >
-                          <span className="nav-dot" aria-hidden="true" />
-                          {child.label}
-                        </Link>
-                      </li>
-                    </Fragment>
-                  ))}
-                </Fragment>
-              )
             );
           })}
         </ul>
@@ -206,10 +176,10 @@ export default function NavMenu({ variant = 'dark' }: { variant?: 'dark' | 'ligh
             style={{ position: 'fixed', top: 0, right: 0, zIndex: 9999 }}
             role="dialog"
             aria-modal="true"
-            aria-label="Summaries menu"
+            aria-label="Main menu"
           >
             <div className="nav-drawer-header">
-              <span className="nav-drawer-label">Summaries</span>
+              <span className="nav-drawer-label">Menu</span>
               <button
                 className="nav-drawer-close"
                 onClick={closeMenu}
@@ -228,7 +198,6 @@ export default function NavMenu({ variant = 'dark' }: { variant?: 'dark' | 'ligh
                       className={`nav-drawer-link${isActive(item.href, pathname) ? ' active' : ''}`}
                       onClick={closeMenu}
                     >
-                      {SUMMARY_HREFS.has(item.href) && <span className="nav-dot" aria-hidden="true" />}
                       {item.label}
                     </Link>
                   </li>
@@ -242,7 +211,6 @@ export default function NavMenu({ variant = 'dark' }: { variant?: 'dark' | 'ligh
                           className={`nav-drawer-link${isActive(href, pathname) ? ' active' : ''}`}
                           onClick={closeMenu}
                         >
-                          {SUMMARY_HREFS.has(href) && <span className="nav-dot" aria-hidden="true" />}
                           {label}
                         </Link>
                       </li>

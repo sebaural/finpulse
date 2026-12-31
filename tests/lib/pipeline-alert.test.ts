@@ -16,7 +16,6 @@ describe('pipelineFromUrl', () => {
   it('maps process and generate endpoints', () => {
     expect(pipelineFromUrl('https://x.vercel.app/api/pulse/process')).toBe('pulse');
     expect(pipelineFromUrl('https://x.vercel.app/api/overview/process')).toBe('overview');
-    expect(pipelineFromUrl('https://x.vercel.app/api/topics/process')).toBe('topics');
     expect(pipelineFromUrl('/api/overview/generate')).toBe('overview');
     expect(pipelineFromUrl('https://x.vercel.app/api/macro/generate')).toBeNull();
     expect(pipelineFromUrl(undefined)).toBeNull();
@@ -79,7 +78,7 @@ describe('sendPipelineAlert', () => {
   it('points Claude-pipeline alerts at the Anthropic console, not RunPod', async () => {
     redisSet.mockResolvedValueOnce('OK');
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    expect(await sendPipelineAlert('briefings', 'credit balance is too low')).toBe(true);
+    expect(await sendPipelineAlert('deep-dive', 'credit balance is too low')).toBe(true);
     const html = send.mock.calls[0][0].html as string;
     expect(html).toContain('Anthropic console');
     expect(html).not.toContain('RunPod dashboard');
@@ -90,6 +89,6 @@ describe('sendPipelineAlert', () => {
   it('never throws when sending fails', async () => {
     redisSet.mockResolvedValueOnce('OK');
     send.mockRejectedValueOnce(new Error('resend down'));
-    expect(await sendPipelineAlert('topics', 'boom')).toBe(false);
+    expect(await sendPipelineAlert('pulse', 'boom')).toBe(false);
   });
 });

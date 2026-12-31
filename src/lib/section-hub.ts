@@ -1,7 +1,7 @@
 // src/lib/section-hub.ts
 //
 // Data for the /geopolitics, /markets and /tech section hubs: a paginated,
-// crawlable archive of every daily briefing in the vertical plus links to its
+// crawlable archive of every article in the vertical plus links to its
 // topic hubs. These URLs carry the site's main nav/footer links, so they must
 // be stable, indexable pages (they used to 307 to whatever briefing led today).
 
@@ -36,7 +36,6 @@ interface BriefingRow {
   title: string;
   summary: string;
   createdAt: Date;
-  topicSummary: string | null;
   topic: { slug: string } | null;
 }
 
@@ -45,15 +44,14 @@ const briefingSelect = {
   title: true,
   summary: true,
   createdAt: true,
-  topicSummary: true,
   topic: { select: { slug: true } },
 } as const;
 
-// Mirrors the legacy [slug] pages' canonical rule: a topic-linked row without
-// its own /topics/ copy canonicalizes to /topics/, so link there directly
-// rather than spend crawl on a non-canonical URL.
+// Mirrors the legacy [slug] pages' canonical rule: a topic-linked row
+// canonicalizes to /topics/, so link there directly rather than spend crawl on
+// a non-canonical URL.
 function briefingHref(vertical: SectionVertical, row: BriefingRow): string {
-  if (row.topic && !row.topicSummary) return `/topics/${row.topic.slug}/${row.slug}`;
+  if (row.topic) return `/topics/${row.topic.slug}/${row.slug}`;
   return `/${vertical}/${row.slug}`;
 }
 

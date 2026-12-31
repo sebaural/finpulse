@@ -1,18 +1,17 @@
 // src/app/tech/[slug]/page.tsx
 
 import { notFound } from 'next/navigation';
-import Link from 'next/link';
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { getTechSummaryArticles, getTechSummaryArticleBySlug } from '@/lib/tech-service';
 import { fetchArticleBySlug } from '@/lib/topics-service';
 import { generateArticleMetadata } from '@/lib/metadata';
 import TechPageClient from '@/components/tech/TechPageClient';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import RelatedBriefings from '@/components/related/RelatedBriefings';
 import AuthorBioCard from '@/components/author/AuthorBioCard';
 import {
   jsonLd,
-  breadcrumbSchema,
   canonicalUrl,
   newsArticleSchema,
   SITE_URL,
@@ -50,10 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   // Topic-linked articles canonicalize to their /topics/ hub home.
   const linked = await fetchArticleBySlug(article.slug, 'tech');
-  // Rows with their own /topics/ storyline copy are distinct pages, so this
-  // briefing stays self-canonical; rows without it still point at /topics/.
-  const hasTopicCopy = !!linked?.data.topicSummary;
-  const topicSlug = hasTopicCopy ? undefined : linked?.data.topic?.slug;
+  const topicSlug = linked?.data.topic?.slug;
 
   return generateArticleMetadata({
     section: 'tech',
@@ -78,19 +74,11 @@ export default async function TechArticlePage({ params }: Props) {
 
   // Topic-linked articles point their canonical/JSON-LD URL at the /topics/ hub.
   const linked = await fetchArticleBySlug(article.slug, 'tech');
-  // Rows with their own /topics/ storyline copy are distinct pages, so this
-  // briefing stays self-canonical; rows without it still point at /topics/.
-  const hasTopicCopy = !!linked?.data.topicSummary;
-  const topicSlug = hasTopicCopy ? undefined : linked?.data.topic?.slug;
+  const topicSlug = linked?.data.topic?.slug;
   const articleUrl = topicSlug
     ? canonicalUrl(`/topics/${topicSlug}/${article.slug}`)
     : canonicalUrl(`/tech/${article.slug}`);
 
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: 'Tech', url: canonicalUrl('/tech') },
-    { name: article.title, url: articleUrl },
-  ]);
 
   // Use the same image as defined in generateArticleMetadata
   const articleImage = `${SITE_URL}/macrostance_X.png`;
@@ -109,20 +97,20 @@ export default async function TechArticlePage({ params }: Props) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
-      <script
-        type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }}
       />
-      <TechPageClient articles={articles} initialArticleId={article.id} />
-      {hasTopicCopy && linked?.data.topic && (
-        <p className="geo-crosslink geo-crosslink--legacy">
-          <Link href={`/topics/${linked.data.topic.slug}/${linked.data.slug}`}>
-            {`Topic analysis: ${linked.data.topic.name} →`}
-          </Link>
-        </p>
-      )}
+      <TechPageClient
+        articles={articles}
+        initialArticleId={article.id}
+        breadcrumbs={
+          <Breadcrumbs
+            items={[
+              { name: 'Tech', href: '/tech' },
+              { name: article.title, href: articleUrl.slice(SITE_URL.length) },
+            ]}
+          />
+        }
+      />
       <AuthorBioCard />
       <RelatedBriefings currentSlug={article.slug} currentTags={article.tags} />
     </>

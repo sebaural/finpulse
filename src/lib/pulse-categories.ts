@@ -6,18 +6,34 @@ export const PULSE_CATEGORIES: Record<PulseSlug, PulseCategoryConfig> = {
   economy: {
     pulseSlug: 'economy',
     label: 'Economy',
+    intro:
+      'Central banks, inflation, jobs, trade and company earnings. Each article takes one economic story, sets out three competing views of it, and compares the two broad narratives behind them.',
+    description:
+      'Daily articles on central banks, inflation, jobs, trade and earnings, each setting out three competing views of one economic story.',
   },
   technology: {
     pulseSlug: 'technology',
     label: 'Technology',
+    intro:
+      'AI, chips, cybersecurity and the companies and regulators shaping them. Each article explains one technology story through the people who gain, lose or set the rules.',
+    description:
+      'Daily articles on AI, chips, cybersecurity and tech regulation, each explaining one story through the groups it affects.',
   },
   politics: {
     pulseSlug: 'politics',
     label: 'Politics',
+    intro:
+      'Elections, governments, legislation and diplomacy around the world. Each article follows one political story and gives the case made by three of the sides involved.',
+    description:
+      'Daily articles on elections, governments, legislation and diplomacy, each giving the case made by three sides of one political story.',
   },
   information: {
     pulseSlug: 'information',
     label: 'Information',
+    intro:
+      'Media, propaganda, disinformation and press freedom. Each article looks at how one story is being told, who is telling it, and which accounts conflict.',
+    description:
+      'Daily articles on media, propaganda, disinformation and press freedom, each showing how one story is told and where accounts conflict.',
   },
 };
 

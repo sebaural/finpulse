@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AI_USE_PATH } from '@/components/AiNotice/AiNotice';
 import './Footer.css';
 
 const FOOTER_COLUMNS = [
@@ -58,6 +59,10 @@ export default function Footer() {
         ))}
       </div>
       <div className="footer-bottom">
+        <p className="footer-ai">
+          MacroStance articles are written by AI from published news reports.{' '}
+          <Link href={AI_USE_PATH}>How we use AI</Link>
+        </p>
         &copy; {new Date().getFullYear()} MacroStance. All rights reserved.
       </div>
     </footer>

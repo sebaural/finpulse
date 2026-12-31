@@ -111,36 +111,3 @@ export async function fetchFromFinnhub(apiKey: string): Promise<ProviderArticle[
     description: a.summary || undefined,
   }));
 }
-
-/**
- * Both providers in parallel. A failing one is logged and reported in `errors`
- * so the caller can say why it came up short, instead of failing the run.
- */
-export async function fetchBriefingSources(
-  newsApiQuery: string,
-  logPrefix: string,
-): Promise<{ articles: ProviderArticle[]; errors: string[] }> {
-  const newsApiKey = process.env.NEWS_API_KEY;
-  const finnhubKey = process.env.FINNHUB_KEY;
-
-  if (!newsApiKey) throw new Error('NEWS_API_KEY environment variable is not set');
-  if (!finnhubKey) throw new Error('FINNHUB_KEY environment variable is not set');
-
-  const results = await Promise.allSettled([
-    fetchFromNewsApi(newsApiKey, newsApiQuery),
-    fetchFromFinnhub(finnhubKey),
-  ]);
-
-  const articles: ProviderArticle[] = [];
-  const errors: string[] = [];
-  for (const result of results) {
-    if (result.status === 'fulfilled') {
-      articles.push(...result.value);
-    } else {
-      const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
-      console.error(`${logPrefix} provider fetch failed: ${message}`);
-      errors.push(message);
-    }
-  }
-  return { articles, errors };
-}

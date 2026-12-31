@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
-import { buildMetadata, jsonLd, breadcrumbSchema, canonicalUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import '../disclaimer/disclaimer.css';
 
 export const metadata: Metadata = buildMetadata({
@@ -75,10 +76,14 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          MacroStance does not republish full article bodies. Each entry in the
-          feed retains a clear link back to the original publisher, and our
-          role is to surface and route — not to substitute for the journalism
-          we index.
+          MacroStance does not republish full article bodies. Each headline in
+          the live feed keeps a clear link back to the original publisher.
+        </p>
+        <p>
+          We also use headlines and short summaries from these sources to
+          produce our own AI-written articles. Deep-Dive Analysis articles list
+          the reports they draw on. See{' '}
+          <Link href="/editorial-standards#ai-use">How we use AI</Link>.
         </p>
         <p>
           For details on how sources qualify for inclusion, see our{' '}
@@ -89,20 +94,13 @@ const SECTIONS = [
   },
 ];
 
-const breadcrumbs = breadcrumbSchema([
-  { name: 'Home', url: canonicalUrl('/') },
-  { name: 'Data Sources', url: canonicalUrl('/data-sources') },
-]);
 
 export default function DataSourcesPage() {
   return (
     <>
       <SiteHeader />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
       <main className="page disclaimer-page">
+        <Breadcrumbs items={[{ name: 'Data Sources', href: '/data-sources' }]} />
         <aside className="disclaimer-hero" aria-label="Data sources">
           <div className="disclaimer-hero-inner">
             <span className="disclaimer-hero-icon" aria-hidden="true">◈</span>

@@ -17,6 +17,7 @@ function saveStoredSymbols(list: Array<{ symbol: string; label: string }>) {
 import { tickerItems as staticTickerItems, marketRows as staticMarketRows } from '@/services/news';
 import type { MarketRow, NewsArticle, TickerItem } from '@/types';
 
+import AiNotice from '@/components/AiNotice/AiNotice';
 import { MarketTicker } from '@/components/market/MarketTicker';
 import { MarketSnapshot } from '@/components/market/MarketSnapshot';
 import { HeroCard } from '@/components/news/HeroCard';
@@ -198,6 +199,7 @@ export default function HomeClient({
                 Real-time news and expert analysis that transforms complex
                 global developments into clear breakdowns.
               </p>
+              <AiNotice scope="site" />
             </section>
 
             <div className="sections">

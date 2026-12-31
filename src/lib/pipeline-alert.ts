@@ -1,12 +1,12 @@
 import { Resend } from 'resend';
 import { getRedis } from '@/lib/redis';
 
-export type AlertPipeline = 'overview' | 'pulse' | 'topics' | 'briefings' | 'macro';
+export type AlertPipeline = 'overview' | 'pulse' | 'deep-dive' | 'macro';
 
-// Briefings (geopolitics/markets/tech) and Macro Landscape run on Claude, not
-// RunPod — on 2026-12-16/17 they failed for two days on an exhausted Anthropic
+// Deep-Dive and Macro Landscape run on Claude, not RunPod — on 2026-12-16/17
+// the Claude pipelines failed for two days on an exhausted Anthropic
 // credit balance and nobody was told.
-const CLAUDE_PIPELINES: ReadonlySet<AlertPipeline> = new Set(['briefings', 'macro']);
+const CLAUDE_PIPELINES: ReadonlySet<AlertPipeline> = new Set(['deep-dive', 'macro']);
 
 // QStash failure-callback body.
 export interface QstashFailurePayload {
@@ -64,7 +64,7 @@ export function pipelineFromUrl(url: string | undefined): AlertPipeline | null {
   } catch {
     path = url;
   }
-  const m = path.match(/\/api\/(overview|pulse|topics)\/(process|generate)\b/);
+  const m = path.match(/\/api\/(overview|pulse)\/(process|generate)\b/);
   return m ? (m[1] as AlertPipeline) : null;
 }
 

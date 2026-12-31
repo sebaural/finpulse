@@ -4,6 +4,8 @@
 // that got Pulse pages dropped from Google's index. Anything that trips this
 // throws, so the QStash job fails and retries instead of publishing.
 
+import { unnamedQuoteAttribution, unsupportedQuotes } from './grounding';
+
 export interface PulseQualityInput {
   topicAnalysis: string;
   perspectives: { title: string; text: string }[];
@@ -59,7 +61,16 @@ export function storyAnchors(sourceText: string): Set<string> {
   return anchors;
 }
 
-export function pulseQualityIssues(out: PulseQualityInput, sourceText: string): string[] {
+/**
+ * `quoteSource` is everything the model was shown (primary and background
+ * stories): a quote may come from either, while the analysis must be about the
+ * primary story in `sourceText`.
+ */
+export function pulseQualityIssues(
+  out: PulseQualityInput,
+  sourceText: string,
+  quoteSource: string = sourceText,
+): string[] {
   const issues: string[] = [];
   const sections: [string, string][] = [
     ['topicAnalysis', out.topicAnalysis],
@@ -76,6 +87,11 @@ export function pulseQualityIssues(out: PulseQualityInput, sourceText: string): 
     const hit = allText.match(re);
     if (hit) issues.push(`banned phrase: "${hit[0]}"`);
   }
+
+  const quotes = unsupportedQuotes(allText, quoteSource);
+  if (quotes.length) issues.push(`quote not in the sources: "${quotes[0].slice(0, 80)}"`);
+  const unnamed = unnamedQuoteAttribution(allText);
+  if (unnamed) issues.push(`quote from an unnamed speaker: "${unnamed.slice(0, 80)}"`);
 
   for (const [name, text] of sections) {
     const words = wordCount(text);
@@ -95,8 +111,12 @@ export function pulseQualityIssues(out: PulseQualityInput, sourceText: string): 
   return issues;
 }
 
-export function assertPulseQuality(out: PulseQualityInput, sourceText: string): void {
-  const issues = pulseQualityIssues(out, sourceText);
+export function assertPulseQuality(
+  out: PulseQualityInput,
+  sourceText: string,
+  quoteSource?: string,
+): void {
+  const issues = pulseQualityIssues(out, sourceText, quoteSource);
   if (issues.length) {
     throw new Error(`Pulse output failed quality gate: ${issues.join('; ')}`);
   }

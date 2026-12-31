@@ -738,7 +738,11 @@ function formatStory(s: RawStory): string {
 // What the quality gate checks the analysis against: the primary story only,
 // since background clusters must not become the subject.
 function pulseSourceText(job: PulseJobPayload): string {
-  return job.primary.map((s) => `${stripHtml(s.title)} ${stripHtml(s.snippet)}`).join('\n');
+  return storiesText(job.primary);
+}
+
+function storiesText(stories: PulseJobPayload['primary']): string {
+  return stories.map((s) => `${stripHtml(s.title)} ${stripHtml(s.snippet)}`).join('\n');
 }
 
 // The PRIMARY story continues an article already on the site: the new one
@@ -777,6 +781,8 @@ function buildPulseMessages(job: PulseJobPayload) {
     'that reported them. NEVER name, quote, or attribute a claim to any organization, official, or ' +
     'publication unless it appears in the snippets — describe what a constituency argues instead ' +
     'of inventing "according to X". ' +
+    'Use quotation marks only for words copied exactly from the snippets and said by a person the ' +
+    'snippets name; never quote an unnamed official, lawmaker, resident or spokesperson. ' +
     'Identify three distinct, competing perspectives on the PRIMARY story. Each must belong to a ' +
     'constituency that is directly affected by THIS story and is named in, or clearly implied by, ' +
     'the snippets; when the story is outside the United States, at least two of the three must be ' +
@@ -932,7 +938,7 @@ export async function processPulseCategory(
     temperature: pulseTemperature(attempt),
   });
   const out = parsePulseLlmOutput(content);
-  assertPulseQuality(out, pulseSourceText(job));
+  assertPulseQuality(out, pulseSourceText(job), storiesText([...job.primary, ...job.context]));
   const body = buildPulseBodyHtml(out);
   assertPulseBodyStructure(body);
 

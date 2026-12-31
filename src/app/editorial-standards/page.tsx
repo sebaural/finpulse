@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
-import { buildMetadata, jsonLd, breadcrumbSchema, canonicalUrl } from '@/lib/seo';
+import { AUTHOR_SEBASTIAN_SLUG, buildMetadata } from '@/lib/seo';
 import '../disclaimer/disclaimer.css';
 
 export const metadata: Metadata = buildMetadata({
@@ -11,7 +13,49 @@ export const metadata: Metadata = buildMetadata({
   path: '/editorial-standards',
 });
 
-const SECTIONS = [
+const SECTIONS: { id?: string; title: string; body: ReactNode }[] = [
+  {
+    id: 'ai-use',
+    title: 'How We Use AI',
+    body: (
+      <>
+        <p>
+          The articles MacroStance publishes are written by AI models and
+          published automatically. Headlines in the{' '}
+          <Link href="/live-feed">Live Feed</Link> are the original
+          publishers&apos; own.
+        </p>
+        <ul>
+          <li>
+            <strong>News Pulse and Overview</strong> are written by an open
+            Llama model from headlines and short summaries supplied by news
+            outlets and news APIs.
+          </li>
+          <li>
+            <strong>Deep-Dive Analysis</strong>, and the earlier Geopolitics,
+            Markets and Tech briefings, are written by Anthropic&apos;s Claude
+            from news reports, which are listed under each article.
+          </li>
+          <li>
+            <strong>The Macro Landscape</strong> is written by Claude using
+            live web search.
+          </li>
+        </ul>
+        <p>
+          Automated checks run before publication. New Deep-Dives are rejected
+          if they contain figures or quotes that are not in the source reports,
+          and new Pulse articles if they contain quotes that are not. These
+          checks do not catch every mistake, so check the original reports
+          before relying on an article.
+        </p>
+        <p>
+          <Link href={`/authors/${AUTHOR_SEBASTIAN_SLUG}`}>Sebastian Pereira</Link>{' '}
+          oversees how AI is used here and is responsible for corrections. Please
+          report errors through our <Link href="/contact">contact page</Link>.
+        </p>
+      </>
+    ),
+  },
   {
     title: 'Source Selection Criteria',
     body: (
@@ -71,7 +115,7 @@ const SECTIONS = [
             <strong>Category classification.</strong> Stories are tagged into
             the appropriate market category (markets, equities, forex,
             commodities, crypto, geopolitics, energy, technology, economy)
-            using deterministic rules with human review for edge cases.
+            using deterministic rules.
           </li>
           <li>
             <strong>Significance flagging.</strong> Outlier events — major
@@ -101,9 +145,10 @@ const SECTIONS = [
             <Link href="/disclaimer">Disclaimer</Link> page.
           </li>
           <li>
-            Geopolitical briefings on the{' '}
-            <Link href="/geopolitics">Geopolitics page</Link> are regenerated
-            every 24 hours.
+            At most one new{' '}
+            <Link href="/deep-dive-analysis">Deep-Dive Analysis</Link> article
+            is published each day. If no new story is covered by several
+            outlets, we publish none.
           </li>
           <li>
             Stale or removed source articles are de-listed from the feed
@@ -157,20 +202,13 @@ const SECTIONS = [
   },
 ];
 
-const breadcrumbs = breadcrumbSchema([
-  { name: 'Home', url: canonicalUrl('/') },
-  { name: 'Editorial Standards', url: canonicalUrl('/editorial-standards') },
-]);
 
 export default function EditorialStandardsPage() {
   return (
     <>
       <SiteHeader />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
       <main className="page disclaimer-page">
+        <Breadcrumbs items={[{ name: 'Editorial Standards', href: '/editorial-standards' }]} />
         <aside className="disclaimer-hero" aria-label="Editorial standards">
           <div className="disclaimer-hero-inner">
             <span className="disclaimer-hero-icon" aria-hidden="true">◈</span>
@@ -193,8 +231,8 @@ export default function EditorialStandardsPage() {
         </div>
 
         <div className="disclaimer-grid">
-          {SECTIONS.map(({ title, body }) => (
-            <div key={title} className="disclaimer-card">
+          {SECTIONS.map(({ id, title, body }) => (
+            <div key={title} id={id} className="disclaimer-card">
               <h2>{title}</h2>
               {body}
             </div>

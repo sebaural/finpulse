@@ -13,18 +13,6 @@
   align-items: center;
   gap: 8px;
 }
-.section-hub-crumbs {
-  font-family: 'Inconsolata', monospace;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #9aa3b2;
-  margin-bottom: 14px;
-}
-.section-hub-crumbs a {
-  color: var(--accent);
-  text-decoration: none;
-}
 .section-hub-pagenum {
   color: #9aa3b2;
   font-size: 0.6em;

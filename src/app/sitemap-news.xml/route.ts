@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPrisma } from '@/lib/db';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
-import { toSlug } from '@/lib/summary-pipeline';
+import { DEEP_DIVE_WHERE } from '@/lib/topics-service';
 
 // Google News sitemap. Unlike the standard sitemap, Google News only considers
 // articles published in the last ~2 days, so we keep this window tight and
@@ -12,7 +12,13 @@ const PUBLICATION_LANGUAGE = 'en';
 const NEWS_WINDOW_MS = 2 * 24 * 60 * 60 * 1000; // last 2 days
 const MAX_URLS = 1000; // Google News sitemap hard limit
 
-type NewsRow = { slug: string; title: string; tags: unknown; createdAt: Date };
+type NewsRow = {
+  slug: string;
+  title: string;
+  tags: unknown;
+  createdAt: Date;
+  topic: { slug: string } | null;
+};
 type PulseNewsRow = {
   pulseSlug: string;
   articleSlug: string;
@@ -30,12 +36,9 @@ function xmlEscape(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function buildEntry(
-  section: 'geopolitics' | 'markets' | 'tech',
-  row: NewsRow,
-): string {
-  const slug = row.slug || toSlug(row.title);
-  const loc = `${SITE_URL}/${section}/${slug}`;
+function buildEntry(row: NewsRow): string {
+  if (!row.topic) return '';
+  const loc = `${SITE_URL}/topics/${row.topic.slug}/${row.slug}`;
   const publicationDate = row.createdAt.toISOString();
   const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
   const keywords = xmlEscape(tags.join(', '));
@@ -92,8 +95,9 @@ async function safeQuery<T>(label: string, fn: () => Promise<T[]>): Promise<T[]>
 export async function GET() {
   const prisma = getPrisma();
   const cutoff = new Date(Date.now() - NEWS_WINDOW_MS);
-  const select = { slug: true, title: true, tags: true, createdAt: true } as const;
+  const select = { slug: true, title: true, tags: true, createdAt: true, topic: { select: { slug: true } } } as const;
   const where = { createdAt: { gte: cutoff } };
+  const deepDiveWhere = { ...DEEP_DIVE_WHERE, ...where };
   const orderBy = { createdAt: 'desc' as const };
 
   const pulseSelect = {
@@ -109,13 +113,13 @@ export async function GET() {
   // and this Promise.all can therefore never reject.
   const [geopolitics, markets, tech, pulse] = await Promise.all([
     safeQuery<NewsRow>('geopolitics', () =>
-      prisma.geopoliticsArticle.findMany({ select, where, orderBy }),
+      prisma.geopoliticsArticle.findMany({ select, where: deepDiveWhere, orderBy }),
     ),
     safeQuery<NewsRow>('markets', () =>
-      prisma.marketsArticle.findMany({ select, where, orderBy }),
+      prisma.marketsArticle.findMany({ select, where: deepDiveWhere, orderBy }),
     ),
     safeQuery<NewsRow>('tech', () =>
-      prisma.techArticle.findMany({ select, where, orderBy }),
+      prisma.techArticle.findMany({ select, where: deepDiveWhere, orderBy }),
     ),
     safeQuery<PulseNewsRow>('pulse', () =>
       prisma.pulseArticle.findMany({ select: pulseSelect, where, orderBy }),
@@ -123,9 +127,7 @@ export async function GET() {
   ]);
 
   const entries = [
-    ...geopolitics.map((r) => buildEntry('geopolitics', r)),
-    ...markets.map((r) => buildEntry('markets', r)),
-    ...tech.map((r) => buildEntry('tech', r)),
+    ...[...geopolitics, ...markets, ...tech].map(buildEntry),
     ...pulse.map(buildPulseEntry),
   ].slice(0, MAX_URLS);
 

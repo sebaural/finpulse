@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
 import {
   buildMetadata,
   jsonLd,
-  breadcrumbSchema,
-  canonicalUrl,
   sebastianPereiraSchema,
   SEBASTIAN_PEREIRA,
   SEBASTIAN_PEREIRA_LINKEDIN,
@@ -29,7 +28,6 @@ const CATEGORIES = [
 ];
 
 const STATS = [
-  { value: '12,000+', desc: 'Articles indexed' },
   { value: '9',       desc: 'Market categories' },
   { value: '15 min',  desc: 'Average refresh interval' },
   { value: '24 / 7',  desc: 'Global market coverage' },
@@ -42,14 +40,10 @@ const PRINCIPLES = [
   'Clean signal — no noise, no clickbait',
 ];
 
-const breadcrumbs = breadcrumbSchema([
-  { name: 'Home', url: canonicalUrl('/') },
-  { name: 'About', url: canonicalUrl('/about') },
-]);
 
 const aboutGraph = {
   '@context': 'https://schema.org',
-  '@graph': [sebastianPereiraSchema(), breadcrumbs],
+  '@graph': [sebastianPereiraSchema()],
 };
 
 export default function AboutPage() {
@@ -61,6 +55,7 @@ export default function AboutPage() {
         dangerouslySetInnerHTML={{ __html: jsonLd(aboutGraph) }}
       />
       <main className="page about-page">
+        <Breadcrumbs items={[{ name: 'About', href: '/about' }]} />
         {/* Hero */}
         <div className="about-hero">
           <span className="about-eyebrow">Who We Are</span>
@@ -85,10 +80,10 @@ export default function AboutPage() {
               clean, distraction-free interface built for speed and clarity.
             </p>
             <p>
-              We are editorially neutral. MacroStance does not take positions,
-              promote securities, or editorialize on market outcomes. Our role
-              is to surface what is being said, across the full spectrum of
-              global financial media, so you can form your own view.
+              We are editorially neutral. MacroStance does not take positions
+              or promote securities. Alongside the headlines, we publish
+              AI-written briefings that set out what happened, why it matters,
+              and how different sides see it, so you can form your own view.
             </p>
 
             <h2>Experience</h2>
@@ -103,9 +98,7 @@ export default function AboutPage() {
             </p>
             <p>
               That frustration is the product&apos;s origin story. Members of
-              the founding team — veterans of equity trading desks, sell-side
-              research, and fintech engineering — watched colleagues lose
-              minutes per hour wading through marketing-driven feeds, paywalled
+              the founding team watched colleagues lose minutes per hour wading through marketing-driven feeds, paywalled
               terminals, and SEO-optimized clickbait. MacroStance is what we
               wished existed when we were trading the open.
             </p>
@@ -130,8 +123,7 @@ export default function AboutPage() {
               </li>
               <li>
                 <strong>Signal classification:</strong> Headlines are
-                automatically tagged by category and significance, with human
-                review for outlier events.
+                automatically tagged by category and significance.
               </li>
               <li>
                 <strong>Data partnerships:</strong> Market and financial data
@@ -152,8 +144,8 @@ export default function AboutPage() {
 
             <h2>Authoritativeness</h2>
             <p>
-              MacroStance currently indexes more than 12,000 articles across
-              50+ sources and 9 market categories, making us one of the
+              MacroStance currently tracks 50+ sources across 9 market
+              categories, making us one of the
               broadest independent aggregators in the retail-accessible
               financial news space. We are actively building relationships
               with data providers and financial media partners; press
@@ -185,11 +177,16 @@ export default function AboutPage() {
               on the affected entry and timestamped.
             </p>
             <p>
-              <strong>Data sourcing transparency.</strong> Every article in
-              the feed retains a clear link to its original source. We do not
-              rewrite, paraphrase, or republish full article bodies — our role
-              is to surface and route, not to substitute for the publishers
-              whose work we index.
+              <strong>Data sourcing transparency.</strong> Every headline in
+              the live feed keeps a clear link to its original source, and we
+              do not republish full article bodies.
+            </p>
+            <p>
+              <strong>Use of AI.</strong> Our News Pulse, Overview, Deep-Dive
+              Analysis and Macro Landscape articles are written by AI models
+              from published news reports. Sebastian Pereira oversees the
+              process and handles corrections. See{' '}
+              <Link href="/editorial-standards#ai-use">How we use AI</Link>.
             </p>
 
             <h2>What We Cover</h2>

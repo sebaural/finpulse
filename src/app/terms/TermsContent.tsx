@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
 
 const SECTIONS = [
@@ -63,6 +64,7 @@ export default function TermsContent() {
     <>
       <SiteHeader />
       <main className="page legal-page">
+        <Breadcrumbs items={[{ name: 'Terms of Use', href: '/terms' }]} />
       <div className="legal-header">
         <span className="legal-eyebrow">Legal</span>
         <h1 className="legal-h1">Terms of Use</h1>

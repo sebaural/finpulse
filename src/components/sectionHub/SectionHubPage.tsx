@@ -4,8 +4,10 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import NavMenu from '@/components/topNav/NavMenu';
-import { breadcrumbSchema, canonicalUrl, jsonLd } from '@/lib/seo';
+import { excerpt } from '@/lib/excerpt';
 import type { SectionHubData, SectionVertical } from '@/lib/section-hub';
 import '@/components/geopolitics/geopolitics.css';
 import './section-hub.css';
@@ -20,22 +22,8 @@ interface Props {
   pageCount: number;
 }
 
-const EXCERPT_CHARS = 220;
-
 function formatDate(d: Date): string {
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-// Summaries open with an "INTRODUCTION" label line; the excerpt is the prose.
-function excerpt(summary: string): string {
-  const text = summary
-    .replace(/^\s*INTRODUCTION\s*/i, '')
-    .replace(/<[^>]*>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (text.length <= EXCERPT_CHARS) return text;
-  const cut = text.slice(0, EXCERPT_CHARS);
-  return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 }
 
 export function sectionPagePath(vertical: SectionVertical, page: number): string {
@@ -43,14 +31,9 @@ export function sectionPagePath(vertical: SectionVertical, page: number): string
 }
 
 export default function SectionHubPage({ vertical, label, heading, intro, data, page, pageCount }: Props) {
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: label, url: canonicalUrl(`/${vertical}`) },
-  ]);
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }} />
       <div className="geo-root">
         <div className="geo-top-nav section-hub-topnav">
           <Link href="/" className="logo section-hub-logo">
@@ -68,15 +51,14 @@ export default function SectionHubPage({ vertical, label, heading, intro, data, 
         </div>
 
         <main className="geo-main">
-          <nav className="section-hub-crumbs" aria-label="Breadcrumb">
-            <Link href="/">Home</Link> <span aria-hidden="true">›</span> <span>{label}</span>
-          </nav>
+          <Breadcrumbs items={[{ name: label, href: `/${vertical}` }]} />
           <h1 className="geo-headline">
             {heading}
             {page > 1 && <span className="section-hub-pagenum"> — Page {page}</span>}
           </h1>
           <hr className="geo-rule" />
           <p className="geo-tagline">{intro}</p>
+          <AiNotice scope="section" />
 
           {page === 1 && data.topics.length > 0 && (
             <section aria-labelledby="section-hub-topics">

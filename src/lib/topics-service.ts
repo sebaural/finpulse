@@ -5,6 +5,22 @@ import { getPrisma } from '@/lib/db';
 
 type Vertical = 'geopolitics' | 'markets' | 'tech';
 
+/** Stored on every source of a Deep-Dive, telling these rows from the older daily briefings. */
+export const DEEP_DIVE_KIND = 'deep-dive';
+
+/** Prisma filter matching only rows written by deep-dive-service.ts. */
+export const DEEP_DIVE_WHERE = {
+  topicId: { not: null },
+  sourceArticles: { array_contains: [{ kind: DEEP_DIVE_KIND }] },
+};
+
+export function isDeepDive(sourceArticles: unknown): boolean {
+  return (
+    Array.isArray(sourceArticles) &&
+    sourceArticles.some((s) => (s as { kind?: unknown } | null)?.kind === DEEP_DIVE_KIND)
+  );
+}
+
 interface TopicAnalysisItem {
   id: string;
   slug: string;
@@ -133,4 +149,70 @@ export async function fetchTopicAnalysis() {
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   return { topicAnalysis };
+}
+
+export interface TopicArticle {
+  id: string;
+  vertical: Vertical;
+  slug: string;
+  title: string;
+  summary: string;
+  date: string;
+  createdAt: Date;
+  topic: { slug: string; name: string };
+}
+
+/** One page of topic-linked articles across the three sections, newest first. */
+export async function listTopicArticles(
+  page: number,
+  pageSize: number,
+): Promise<{ articles: TopicArticle[]; total: number }> {
+  const prisma = getPrisma();
+  const args = {
+    where: { topicId: { not: null }, slug: { not: '' } },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      date: true,
+      createdAt: true,
+      topic: { select: { slug: true, name: true } },
+    },
+  } as const;
+  const [geo, markets, tech] = await Promise.all([
+    prisma.geopoliticsArticle.findMany(args),
+    prisma.marketsArticle.findMany(args),
+    prisma.techArticle.findMany(args),
+  ]);
+
+  // Rows sharing a slug within a topic share one URL, so list it once.
+  const seen = new Set<string>();
+  const all = [
+    ...geo.map((r) => ({ ...r, vertical: 'geopolitics' as const })),
+    ...markets.map((r) => ({ ...r, vertical: 'markets' as const })),
+    ...tech.map((r) => ({ ...r, vertical: 'tech' as const })),
+  ]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .flatMap((r) => {
+      const key = `${r.topic?.slug}/${r.slug}`;
+      if (!r.topic || seen.has(key)) return [];
+      seen.add(key);
+      return [{ ...r, topic: r.topic }];
+    });
+
+  // Article text is only loaded for the rows on this page.
+  const rows = all.slice((page - 1) * pageSize, page * pageSize);
+  const text = { where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, summary: true } };
+  const summaries = new Map(
+    (
+      await Promise.all([
+        prisma.geopoliticsArticle.findMany(text),
+        prisma.marketsArticle.findMany(text),
+        prisma.techArticle.findMany(text),
+      ])
+    )
+      .flat()
+      .map((r) => [r.id, r.summary]),
+  );
+  return { articles: rows.map((r) => ({ ...r, summary: summaries.get(r.id) ?? '' })), total: all.length };
 }

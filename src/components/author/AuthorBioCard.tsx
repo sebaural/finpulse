@@ -23,27 +23,6 @@ interface AuthorBioCardProps {
   author?: AuthorProfile;
 }
 
-function CheckIcon() {
-  return (
-    <svg
-      className="author-badge-icon"
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3.5 8.5l3 3 6-7"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function LinkedInIcon() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -74,13 +53,10 @@ export default function AuthorBioCard({ author = SEBASTIAN_PEREIRA }: AuthorBioC
 
         <div className="author-card-body">
           <div className="author-card-headrow">
+            <span className="author-card-overseen">Overseen by</span>
             <a className="author-card-name" href={author.profileUrl}>
               {author.name}
             </a>
-            <span className="author-card-badge">
-              <CheckIcon />
-              Editorial Verified
-            </span>
           </div>
           <div className="author-card-title">{author.jobTitle}</div>
           <p className="author-card-bio">{author.bio}</p>

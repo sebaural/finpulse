@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
 import { buildMetadata } from '@/lib/seo';
 import './disclaimer.css';
@@ -38,6 +39,7 @@ export default function DisclaimerPage() {
     <>
       <SiteHeader />
       <main className="page disclaimer-page">
+        <Breadcrumbs items={[{ name: 'Disclaimer', href: '/disclaimer' }]} />
         {/* Hero — breaking-news style callout */}
         <aside className="disclaimer-hero" aria-label="Important disclaimer">
           <div className="disclaimer-hero-inner">

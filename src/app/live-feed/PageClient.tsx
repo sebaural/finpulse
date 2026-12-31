@@ -9,6 +9,7 @@ import type { MarketRow, NewsArticle } from '@/types';
 import { MarketSnapshotModal } from '@/components/market/MarketSnapshot';
 import { NewsCard } from '@/components/news/NewsCard';
 import { HeaderFilters } from '@/components/ui/HeaderFilters';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import PulseHeader from '@/components/pulse/PulseHeader';
 import MacroPageClient from '@/components/macro/MacroPageClient';
 import { VoicePlayer } from '@/modules/VoicePlayer';
@@ -311,6 +312,7 @@ export default function PageClient({ initialArticles, macroInitial }: PageClient
       <PulseHeader />
 
       <main className="live-feed-page">
+        <Breadcrumbs items={[{ name: 'Live Feed', href: '/live-feed' }]} />
         <div className="live-feed-layout">
           <div className="live-feed-main">
             <div className="controls-holder" ref={controlsHolderRef}>

@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useMemo } from 'react';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import PulseHeader from '@/components/pulse/PulseHeader';
 import { formatPulseDisplayDate, getPulseDisplayDateSource } from '@/lib/pulse-date';
 import type { PulseArticle, PulseCategoryConfig } from '@/types/pulse';
@@ -39,12 +41,14 @@ export function PulsePageClient({
       <PulseHeader />
       <main className="pulse-page">
         <div className="pulse-container">
+          <Breadcrumbs items={[{ name: title, href: `/pulse/${config.pulseSlug}` }]} />
           <div className="pulse-head">
             <p className="pulse-kicker">News Pulse</p>
             <h1>{title}</h1>
             <p className="pulse-subtitle">
-              Global events, distilled into real-time briefings.
+              {config.intro}
             </p>
+            <AiNotice scope="section" />
           </div>
 
           {totalCount === 0 ? (

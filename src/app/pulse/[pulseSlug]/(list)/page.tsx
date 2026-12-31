@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { PulsePageClient } from '@/components/pulse/PulsePageClient';
 import { PULSE_CATEGORIES, PULSE_SLUGS, resolvePulseSlug } from '@/lib/pulse-categories';
 import { getPulseArticles, pulseArticleTime } from '@/lib/pulse-service';
-import { breadcrumbSchema, buildMetadata, canonicalUrl, jsonLd } from '@/lib/seo';
+import { buildMetadata, canonicalUrl } from '@/lib/seo';
 import type { PulseSlug } from '@/types/pulse';
 
 export const dynamic = 'force-dynamic';
@@ -55,10 +55,10 @@ export async function generateMetadata({
 
   const metadata = buildMetadata({
     title: `${config.label} Pulse — Daily Intelligence Feed${pageSuffix}`,
-    description: `MacroStance ${config.label.toLowerCase()} pulse with continuously refreshed intelligence briefs generated from global event signals.`,
+    description: config.description,
     path: `/pulse/${pulseSlug}`,
     ogTitle: `${config.label} Pulse | MacroStance`,
-    ogDescription: `Track the latest ${config.label.toLowerCase()} pulse developments and related intelligence briefings.`,
+    ogDescription: config.description,
   });
   if (page === 1) return metadata;
 
@@ -81,27 +81,17 @@ export default async function PulsePage({ params, searchParams }: PulsePageProps
   const { page, pageCount } = resolvePage((await searchParams).page, allArticles.length);
   const articles = allArticles.slice((page - 1) * PULSE_PAGE_SIZE, page * PULSE_PAGE_SIZE);
 
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: `${config.label} Pulse`, url: canonicalUrl(`/pulse/${pulseSlug}`) },
-  ]);
 
   return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
-      <PulsePageClient
-        config={config}
-        articles={articles}
-        totalCount={allArticles.length}
-        newerHref={page > 1 ? pagePath(pulseSlug, page - 1) : null}
-        olderHref={page < pageCount ? pagePath(pulseSlug, page + 1) : null}
-        page={page}
-        pageCount={pageCount}
-      />
-    </>
+    <PulsePageClient
+      config={config}
+      articles={articles}
+      totalCount={allArticles.length}
+      newerHref={page > 1 ? pagePath(pulseSlug, page - 1) : null}
+      olderHref={page < pageCount ? pagePath(pulseSlug, page + 1) : null}
+      page={page}
+      pageCount={pageCount}
+    />
   );
 }
 

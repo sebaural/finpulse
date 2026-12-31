@@ -57,9 +57,15 @@ Allowed crawlers:
 
 ## Coverage
 
-- [Markets](${SITE_URL}/markets): Curated digest of equities, macro, and cross-asset market headlines.
-- [Geopolitics](${SITE_URL}/geopolitics): AI-synthesised geopolitical briefings and global risk signals.
-- [Tech](${SITE_URL}/tech): Technology sector news covering semiconductors, AI, and big tech.
+- [Deep-Dive Analysis](${SITE_URL}/deep-dive-analysis): AI-written analysis of one geopolitical, market or technology story at a time, with its source reports listed.
+- [News Pulse — Economy](${SITE_URL}/pulse/economy), [Technology](${SITE_URL}/pulse/technology), [Politics](${SITE_URL}/pulse/politics), [Information](${SITE_URL}/pulse/information): AI-written articles setting out competing views of one story.
+- [Overview](${SITE_URL}/overview): AI-written daily briefing across five regions, updated on weekdays.
+- [The Macro Landscape](${SITE_URL}/macro-landscape): AI-written daily market narrative.
+- [Geopolitics](${SITE_URL}/geopolitics), [Markets](${SITE_URL}/markets), [Tech](${SITE_URL}/tech): Archives of AI-written articles by section.
+
+## Use of AI
+
+Articles are written by AI models from published news reports and published automatically. Details: ${SITE_URL}/editorial-standards#ai-use
 
 ## Live Feed
 

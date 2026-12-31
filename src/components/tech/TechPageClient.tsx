@@ -1,14 +1,16 @@
 // src/components/tech/TechPageClient.tsx
 'use client';
 
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { SummaryArticle } from '@/types/tech';
+import AiNotice from '@/components/AiNotice/AiNotice';
 import NavMenu from '@/components/topNav/NavMenu';
 import '@/components/geopolitics/geopolitics.css';
 
 interface Props {
+  breadcrumbs?: ReactNode;
   articles: SummaryArticle[];
   initialArticleId?: string;
 }
@@ -62,7 +64,7 @@ function renderSummary(summary: string): ReactElement[] {
   });
 }
 
-export default function TechPageClient({ articles, initialArticleId }: Props) {
+export default function TechPageClient({ articles, initialArticleId, breadcrumbs }: Props) {
   const [selected, setSelected] = useState<SummaryArticle | null>(
     (initialArticleId ? (articles.find((a) => a.id === initialArticleId) ?? articles[0]) : articles[0]) ?? null,
   );
@@ -171,14 +173,12 @@ export default function TechPageClient({ articles, initialArticleId }: Props) {
 
           {/* Main */}
           <main className="geo-main">
+            {breadcrumbs}
             {!selected ? (
               <div className="geo-empty">
                 <span className="geo-empty-globe">💻</span>
                 <h1 className="geo-empty-heading">No summaries yet</h1>
-                <p className="geo-empty-text">
-                  Daily tech briefings will appear here once the pipeline has run. Trigger
-                  the cron job or call the generate endpoint to create the first briefing.
-                </p>
+                <p className="geo-empty-text">No briefings are available right now.</p>
               </div>
             ) : (
               <article>
@@ -189,6 +189,7 @@ export default function TechPageClient({ articles, initialArticleId }: Props) {
 
                 <h1 className="geo-headline">{selected.title}</h1>
                 <hr className="geo-rule" />
+                <AiNotice scope="article" />
 
                 <div className="geo-body">
                   {renderSummary(selected.summary)}

@@ -3,8 +3,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { fetchTopicBySlug } from '@/lib/topics-service';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import NavMenu from '@/components/topNav/NavMenu';
-import { SITE_URL, breadcrumbSchema, canonicalUrl, jsonLd } from '@/lib/seo';
+import { SITE_URL } from '@/lib/seo';
 import '@/components/geopolitics/geopolitics.css';
 
 // Next.js 16: params is async and must be awaited.
@@ -43,17 +45,9 @@ export default async function TopicHubPage({ params }: Props) {
     ...topic.techArticles,
   ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: topic.name, url: canonicalUrl(`/topics/${topicSlug}`) },
-  ]);
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
       <div className="geo-root">
         {/* Geopolitics-style dark top nav (kept inside geo-root for the theme). */}
         <div
@@ -86,10 +80,17 @@ export default async function TopicHubPage({ params }: Props) {
         </div>
 
         <main className="geo-main">
+          <Breadcrumbs
+            items={[
+              { name: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
+              { name: topic.name, href: `/topics/${topicSlug}` },
+            ]}
+          />
           <article>
             <h1 className="geo-headline">{topic.name}</h1>
             <hr className="geo-rule" />
             {topic.description && <p className="geo-tagline">{topic.description}</p>}
+            <AiNotice scope="section" />
 
             {briefings.length === 0 ? (
               <p>No briefings published in this topic yet.</p>

@@ -4,14 +4,14 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { fetchArticleBySlug } from '@/lib/topics-service';
-import { canonicalizeSlug } from '@/lib/summary-pipeline';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import AuthorBioCard from '@/components/author/AuthorBioCard';
 import RelatedBriefings from '@/components/related/RelatedBriefings';
 import NavMenu from '@/components/topNav/NavMenu';
 import { generateArticleMetadata } from '@/lib/metadata';
 import {
   SITE_URL,
-  breadcrumbSchema,
   canonicalUrl,
   jsonLd,
   newsArticleSchema,
@@ -24,31 +24,6 @@ import './topics.css';
 type Props = { params: Promise<{ topicSlug: string; articleSlug: string }> };
 
 const SECTION_LABEL = { geopolitics: 'Geopolitics', markets: 'Markets', tech: 'Technology' } as const;
-
-/**
- * The /topics page shows its own storyline copy when the pipeline produced it,
- * so this URL and the legacy /{vertical}/{slug} briefing carry different text.
- * Older rows (no topic copy) fall back to the shared daily copy.
- */
-function topicView(data: {
-  title: string;
-  summary: string;
-  keyPoints: unknown;
-  topicTitle: string | null;
-  topicSummary: string | null;
-  topicKeyPoints: unknown;
-}) {
-  const ownKeyPoints = Array.isArray(data.topicKeyPoints) ? (data.topicKeyPoints as string[]) : [];
-  if (data.topicTitle && data.topicSummary && ownKeyPoints.length > 0) {
-    return { distinct: true, title: data.topicTitle, summary: data.topicSummary, keyPoints: ownKeyPoints };
-  }
-  return {
-    distinct: false,
-    title: data.title,
-    summary: data.summary,
-    keyPoints: Array.isArray(data.keyPoints) ? (data.keyPoints as string[]) : [],
-  };
-}
 
 interface SourceArticleLike {
   source?: string;
@@ -79,10 +54,6 @@ const ARTICLE_HEADERS = [
   'BEST CASE:',
   'BASE CASE:',
   'WORST CASE:',
-  // Storyline (topic copy) sections
-  'WHAT CHANGED',
-  'HOW WE GOT HERE',
-  'SIGNALS TO WATCH',
 ];
 
 function renderSummary(summary: string): ReactElement[] {
@@ -119,12 +90,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const tags = Array.isArray(article.data.tags) ? (article.data.tags as string[]) : [];
-  const view = topicView(article.data);
 
   return generateArticleMetadata({
     section: article.type,
-    title: view.title,
-    summary: truncateDescription(view.summary, 160),
+    title: article.data.title,
+    summary: truncateDescription(article.data.summary, 160),
     slug: articleSlug,
     publishedTime: article.data.createdAt.toISOString(),
     modifiedTime: article.data.updatedAt.toISOString(),
@@ -150,18 +120,16 @@ export default async function ArticleSpokePage({ params }: Props) {
   const { data } = article;
   const topic = data.topic!;
   const pageUrl = `${SITE_URL}/topics/${topicSlug}/${articleSlug}`;
-  const view = topicView(data);
-  const keyPoints = view.keyPoints;
+  const keyPoints = Array.isArray(data.keyPoints) ? (data.keyPoints as string[]) : [];
   const tags = Array.isArray(data.tags) ? (data.tags as string[]) : [];
   const sourceArticles = Array.isArray(data.sourceArticles)
     ? (data.sourceArticles as SourceArticleLike[])
     : [];
-  const dailyBriefingPath = `/${article.type}/${canonicalizeSlug(data.slug)}`;
 
   const articleSchema = {
     ...newsArticleSchema({
-      title: view.title,
-      description: truncateDescription(view.summary, 300),
+      title: data.title,
+      description: truncateDescription(data.summary, 300),
       url: pageUrl,
       image: [`${SITE_URL}/macrostance_X.png`],
       datePublished: data.createdAt.toISOString(),
@@ -170,7 +138,6 @@ export default async function ArticleSpokePage({ params }: Props) {
       tags,
       backstory: keyPoints[0],
     }),
-    ...(view.distinct ? { '@type': 'AnalysisNewsArticle' } : {}),
     // This page uses its own topics-* classes, not the shared .geo-* selectors.
     speakable: {
       '@type': 'SpeakableSpecification',
@@ -183,18 +150,9 @@ export default async function ArticleSpokePage({ params }: Props) {
     },
   };
 
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: topic.name, url: canonicalUrl(`/topics/${topicSlug}`) },
-    { name: view.title, url: pageUrl },
-  ]);
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }}
@@ -232,6 +190,13 @@ export default async function ArticleSpokePage({ params }: Props) {
 
         <main className="topics-main">
           <article className="topics-article">
+            <Breadcrumbs
+              items={[
+                { name: 'Deep-Dive Analysis', href: '/deep-dive-analysis' },
+                { name: topic.name, href: `/topics/${topicSlug}` },
+                { name: data.title, href: `/topics/${topicSlug}/${articleSlug}` },
+              ]}
+            />
             <div className="topics-article-meta">
               <Link href={`/topics/${topicSlug}`} className="topics-region-badge">
                 {`See All ${topicSlug} Articles`}
@@ -239,10 +204,11 @@ export default async function ArticleSpokePage({ params }: Props) {
               <span className="topics-article-date">{formatFullDate(data.date)}</span>
             </div>
 
-            <h1 className="topics-headline">{view.title}</h1>
+            <h1 className="topics-headline">{data.title}</h1>
             <hr className="topics-rule" />
+            <AiNotice scope="article" />
 
-            <div className="topics-body">{renderSummary(view.summary)}</div>
+            <div className="topics-body">{renderSummary(data.summary)}</div>
 
             {keyPoints.length > 0 && (
               <section className="topics-takeaways">
@@ -264,15 +230,7 @@ export default async function ArticleSpokePage({ params }: Props) {
               </div>
             )}
 
-            {view.distinct && (
-              <p className="topics-crosslink">
-                <Link href={dailyBriefingPath} className="topics-source-link">
-                  {`Read the day's ${SECTION_LABEL[article.type]} briefing: ${data.title} →`}
-                </Link>
-              </p>
-            )}
-
-            {!view.distinct && sourceArticles.length > 0 && (
+            {sourceArticles.length > 0 && (
               <section>
                 <h2 className="topics-sources-title">Source Articles</h2>
                 <div className="topics-sources-grid">

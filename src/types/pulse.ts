@@ -3,6 +3,10 @@ export type PulseSlug = 'economy' | 'information' | 'politics' | 'technology';
 export interface PulseCategoryConfig {
   pulseSlug: PulseSlug;
   label: string;
+  /** Hub page introduction. */
+  intro: string;
+  /** Hub page meta description. */
+  description: string;
 }
 
 export interface PulseArticleParams {

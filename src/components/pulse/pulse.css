@@ -158,28 +158,9 @@
   color: var(--pulse-accent);
 }
 
-.pulse-crumbs {
-  margin-bottom: 12px;
-  font-size: 13px;
-  font-family: 'Inconsolata', monospace;
-}
-
-.pulse-crumbs a {
-  color: var(--pulse-accent);
-  text-decoration: none;
-  font-size: 20px;
-  font-weight: 500;
-}
-
-.pulse-crumbs a:hover {
-  color: var(--pulse-accent);
-}
-
-.pulse-crumb-sep {
-  color: var(--pulse-muted);
-}
-
 .pulse-crumb-date {
+  margin-bottom: 12px;
+  font-family: 'Inconsolata', monospace;
   color: var(--text);
   font-size: 18px
 }
@@ -335,10 +316,6 @@
   .pulse-summary {
     font-size: 16px;
   }
-  .pulse-crumbs a {
-  font-size: 16px;
-}
-
   .pulse-crumb-date {
     font-size: 14px;
   }

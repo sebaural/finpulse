@@ -6,6 +6,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { buildMetadata, canonicalUrl } from '@/lib/seo';
 import { getSectionHubData, SECTION_HUB_PAGE_SIZE, type SectionVertical } from '@/lib/section-hub';
+import { parsePage, type PageSearchParams } from '@/lib/page-param';
 import SectionHubPage from './SectionHubPage';
 
 export interface SectionHubConfig {
@@ -19,15 +20,7 @@ export interface SectionHubConfig {
   ogDescription: string;
 }
 
-export type SectionSearchParams = Promise<{ page?: string | string[] }>;
-
-function parsePage(raw: string | string[] | undefined): number | null {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (value === undefined) return 1;
-  if (!/^\d+$/.test(value)) return null;
-  const n = Number.parseInt(value, 10);
-  return n >= 1 ? n : null;
-}
+export type SectionSearchParams = PageSearchParams;
 
 export async function sectionHubMetadata(
   config: SectionHubConfig,

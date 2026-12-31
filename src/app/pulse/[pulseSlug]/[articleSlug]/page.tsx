@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import PulseHeader from '@/components/pulse/PulseHeader';
 import { PULSE_CATEGORIES, resolvePulseSlug } from '@/lib/pulse-categories';
 import { formatPulseDisplayDate, getPulseDisplayDateSource } from '@/lib/pulse-date';
@@ -12,7 +14,8 @@ import {
   getPulseNeighbours,
 } from '@/lib/pulse-service';
 import { generateArticleMetadata } from '@/lib/metadata';
-import { breadcrumbSchema, canonicalUrl, jsonLd } from '@/lib/seo';
+import { DEFAULT_OG_IMAGE, canonicalUrl, newsArticleSchema } from '@/lib/seo';
+import { truncateDescription } from '@/lib/stripMarkdown';
 import { getPulseSchemaMarkup } from '@/types/pulse';
 import '@/components/pulse/pulse.css';
 
@@ -66,12 +69,23 @@ export default async function PulseArticlePage({ params }: ArticlePageProps) {
   }
   const config = PULSE_CATEGORIES[pulseSlug];
   const breadcrumbDate = formatPulseDisplayDate(getPulseDisplayDateSource(article));
-  const schemaMarkup = getPulseSchemaMarkup(article);
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: `${config.label} Pulse`, url: canonicalUrl(`/pulse/${pulseSlug}`) },
-    { name: article.title, url: canonicalUrl(`/pulse/${pulseSlug}/${articleSlug}`) },
-  ]);
+  const articlePath = `/pulse/${pulseSlug}/${articleSlug}`;
+  const published = getPulseDisplayDateSource(article);
+  const schemaMarkup =
+    getPulseSchemaMarkup(article) ??
+    (published
+      ? newsArticleSchema({
+          title: article.title,
+          description: truncateDescription(article.summary ?? article.title, 300),
+          url: canonicalUrl(articlePath),
+          image: DEFAULT_OG_IMAGE,
+          datePublished: new Date(published).toISOString(),
+          section: config.label,
+          tags: [config.label],
+          author: 'organization',
+          speakableSelectors: article.summary ? ['h1', '.pulse-summary'] : ['h1'],
+        })
+      : null);
   const [pulseLatest, neighbours] = await Promise.all([
     getLatestArticlePerCategory(),
     getPulseNeighbours(pulseSlug, articleSlug),
@@ -79,10 +93,6 @@ export default async function PulseArticlePage({ params }: ArticlePageProps) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
       <PulseHeader />
       <main className="pulse-page pulse-article-page">
 
@@ -97,18 +107,15 @@ export default async function PulseArticlePage({ params }: ArticlePageProps) {
         <div className="pulse-article-proper">
 
          
-          <p className="pulse-crumbs">
-            <Link href={`/pulse/${pulseSlug}`}>Pulse / {pulseSlug}</Link>
-            {breadcrumbDate ? (
-              <>
-                <span className="pulse-crumb-sep" aria-hidden="true">
-                  {' / '}
-                </span>
-                <span className="pulse-crumb-date">{breadcrumbDate}</span>
-              </>
-            ) : null}
-          </p>
+          <Breadcrumbs
+            items={[
+              { name: `${config.label} Pulse`, href: `/pulse/${pulseSlug}` },
+              { name: article.title, href: articlePath },
+            ]}
+          />
+          {breadcrumbDate ? <p className="pulse-crumb-date">{breadcrumbDate}</p> : null}
           <h1>{article.title}</h1>
+          <AiNotice scope="article" />
           {article.summary ? <p className="pulse-summary">{article.summary}</p> : null}
           {article.body && isHtmlFragment(article.body) ? (
             <article

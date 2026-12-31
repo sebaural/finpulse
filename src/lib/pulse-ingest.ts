@@ -18,7 +18,7 @@ import { PULSE_SLUGS } from '@/lib/pulse-categories';
 import type { SourceArticle } from '@/types/geopolitics';
 import type { PulseSlug } from '@/types/pulse';
 
-// Also the geopolitics briefing's backup source.
+// Also a Deep-Dive source.
 export const PULSE_RSS_FEEDS: NewsFeedDescriptor[] = [
   { url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
   { url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml' },
@@ -177,7 +177,7 @@ const LOW_QUALITY_HOSTS = ['dailymail.com', 'dailymail.co.uk', 'breitbart.com', 
 
 const EXCLUDED_HOSTS = [...AGGREGATOR_HOSTS, ...LOW_QUALITY_HOSTS];
 
-function isExcludedSource(url: string): boolean {
+export function isExcludedSource(url: string): boolean {
   try {
     const host = new URL(url).hostname.replace(/^www\./, '');
     return EXCLUDED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));

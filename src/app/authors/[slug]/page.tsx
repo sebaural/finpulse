@@ -3,16 +3,13 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import SiteHeader from '@/components/SiteHeader';
-import { getSummaryArticles } from '@/lib/geopolitics-service';
-import { getMarketsSummaryArticles } from '@/lib/markets-service';
-import { getTechSummaryArticles } from '@/lib/tech-service';
+import { listTopicArticles } from '@/lib/topics-service';
 import { truncateDescription } from '@/lib/stripMarkdown';
 import {
   buildMetadata,
   jsonLd,
-  breadcrumbSchema,
-  canonicalUrl,
   getAuthorBySlug,
   profilePageSchema,
   sebastianPereiraSchema,
@@ -49,42 +46,6 @@ const SECTION_LABEL: Record<ArchiveSection, string> = {
   tech: 'Technology',
 };
 
-interface ArchiveItem {
-  section: ArchiveSection;
-  slug: string;
-  title: string;
-  excerpt: string;
-  date: string;
-}
-
-async function getAuthorArchive(): Promise<ArchiveItem[]> {
-  const [geo, markets, tech] = await Promise.all([
-    getSummaryArticles(8),
-    getMarketsSummaryArticles(8),
-    getTechSummaryArticles(8),
-  ]);
-
-  const map = (
-    section: ArchiveSection,
-    rows: Awaited<ReturnType<typeof getSummaryArticles>>,
-  ): ArchiveItem[] =>
-    rows.map((a) => ({
-      section,
-      slug: a.slug,
-      title: a.title,
-      excerpt: truncateDescription(a.summary, 130),
-      date: a.date,
-    }));
-
-  return [
-    ...map('geopolitics', geo),
-    ...map('markets', markets),
-    ...map('tech', tech),
-  ]
-    .sort((a, b) => (a.date < b.date ? 1 : -1))
-    .slice(0, 12);
-}
-
 function formatDate(date: string): string {
   const parsed = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return date;
@@ -101,13 +62,9 @@ export default async function AuthorPage({ params }: Props) {
   const author = getAuthorBySlug(slug);
   if (!author) notFound();
 
-  const archive = await getAuthorArchive();
+  const archive = (await listTopicArticles(1, 12)).articles;
 
   const profileGraph = profilePageSchema(author, sebastianPereiraSchema());
-  const breadcrumbs = breadcrumbSchema([
-    { name: 'Home', url: canonicalUrl('/') },
-    { name: author.name, url: author.profileUrl },
-  ]);
 
   return (
     <>
@@ -116,12 +73,9 @@ export default async function AuthorPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(profileGraph) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
 
       <main className="author-profile">
+        <Breadcrumbs items={[{ name: author.name, href: `/authors/${author.slug}` }]} />
         <header className="author-profile-hero">
           <div className="author-profile-avatar">
             {author.avatarUrl ? (
@@ -142,18 +96,6 @@ export default async function AuthorPage({ params }: Props) {
           <div className="author-profile-meta">
             <div className="author-profile-headrow">
               <h1 className="author-profile-name">{author.name}</h1>
-              <span className="author-profile-badge">
-                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-                  <path
-                    d="M3.5 8.5l3 3 6-7"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                Editorial Verified
-              </span>
             </div>
             <p className="author-profile-title">{author.jobTitle}</p>
             <p className="author-profile-bio">{author.bio}</p>
@@ -178,12 +120,12 @@ export default async function AuthorPage({ params }: Props) {
             <div className="author-archive-grid">
               {archive.map((item) => (
                 <article
-                  key={`${item.section}-${item.slug}`}
+                  key={`${item.vertical}-${item.slug}`}
                   className="author-archive-card"
                 >
                   <div className="author-archive-card-meta">
                     <span className="author-archive-badge">
-                      {SECTION_LABEL[item.section]}
+                      {SECTION_LABEL[item.vertical]}
                     </span>
                     <time className="author-archive-date" dateTime={item.date}>
                       {formatDate(item.date)}
@@ -191,13 +133,13 @@ export default async function AuthorPage({ params }: Props) {
                   </div>
                   <a
                     className="author-archive-card-title"
-                    href={`/${item.section}/${item.slug}`}
+                    href={`/topics/${item.topic.slug}/${item.slug}`}
                   >
                     {item.title}
                   </a>
-                  {item.excerpt ? (
-                    <p className="author-archive-card-excerpt">{item.excerpt}</p>
-                  ) : null}
+                  <p className="author-archive-card-excerpt">
+                    {truncateDescription(item.summary, 130)}
+                  </p>
                 </article>
               ))}
             </div>

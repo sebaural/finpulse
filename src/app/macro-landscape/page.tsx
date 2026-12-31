@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import AiNotice from '@/components/AiNotice/AiNotice';
+import Breadcrumbs from '@/components/Breadcrumbs/Breadcrumbs';
 import NavMenu from '@/components/topNav/NavMenu';
 import MacroPageClient from '@/components/macro/MacroPageClient';
 import { getLatestMacroResponse } from '@/lib/macro-service';
 import { fetchTopicAnalysis } from '@/lib/topics-service';
-import { buildMetadata, jsonLd, breadcrumbSchema, canonicalUrl } from '@/lib/seo';
+import { buildMetadata } from '@/lib/seo';
 import './macro-landscape.css';
 import '@/app/deep-dive-analysis/deep-dive-teaser.css';
 
@@ -21,10 +23,6 @@ export const metadata: Metadata = buildMetadata({
 
 export const revalidate = 30;
 
-const breadcrumbs = breadcrumbSchema([
-  { name: 'Home', url: canonicalUrl('/') },
-  { name: 'The Macro Landscape', url: canonicalUrl('/macro-landscape') },
-]);
 
 export default async function Page() {
   const [macroInitial, { topicAnalysis }] = await Promise.all([
@@ -34,10 +32,6 @@ export default async function Page() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
-      />
       <header>
         <div className="header-inner">
           <Link href="/" className="logo" style={{ textDecoration: 'none' }}>
@@ -49,8 +43,10 @@ export default async function Page() {
       </header>
 
       <main className="page macro-landscape-page">
+        <Breadcrumbs items={[{ name: 'The Macro Landscape', href: '/macro-landscape' }]} />
         <div className="macro-landscape-layout">
           <div className="macro-landscape-main">
+            <AiNotice scope="section" />
             <section className="widget macro-landscape-widget">
               <MacroPageClient initial={macroInitial} eyebrowAs="h1" />
             </section>

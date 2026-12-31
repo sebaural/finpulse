@@ -244,23 +244,6 @@
   border-color: var(--accent);
 }
 
-/* Cross-link to the day's legacy /{vertical}/{slug} briefing */
-.topics-crosslink {
-  font-family: 'Inconsolata', monospace;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  margin: 28px 0 0;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-}
-.topics-crosslink a {
-  color: var(--accent);
-  text-decoration: none;
-}
-.topics-crosslink a:hover {
-  text-decoration: underline;
-}
-
 /* Mobile */
 @media (max-width: 768px) {
   .topics-main {

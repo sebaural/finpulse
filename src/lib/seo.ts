@@ -450,6 +450,10 @@ interface NewsArticleSchemaInput {
   tags: string[];
   /** 1–3 sentence "why this matters now" context. Emitted as schema.org `backstory`. */
   backstory?: string;
+  /** Defaults to the editor-in-chief; 'organization' credits MacroStance itself. */
+  author?: 'editor' | 'organization';
+  /** Defaults to the section article pages' selectors. */
+  speakableSelectors?: string[];
 }
 
 /**
@@ -478,12 +482,15 @@ export function newsArticleSchema(input: NewsArticleSchemaInput) {
       '@id': input.url,
     },
     isPartOf: websiteRef(),
-    author: {
-      '@type': 'Person',
-      '@id': SEBASTIAN_PEREIRA.personId,
-      name: SEBASTIAN_PEREIRA.name,
-      url: SEBASTIAN_PEREIRA.profileUrl,
-    },
+    author:
+      input.author === 'organization'
+        ? { '@type': 'Organization', '@id': ORG_ID, name: SITE_NAME, url: SITE_URL }
+        : {
+            '@type': 'Person',
+            '@id': SEBASTIAN_PEREIRA.personId,
+            name: SEBASTIAN_PEREIRA.name,
+            url: SEBASTIAN_PEREIRA.profileUrl,
+          },
     publisher: publisherRef(),
     ...(input.backstory ? { backstory: input.backstory } : {}),
     keywords: input.tags.join(', '),
@@ -495,7 +502,7 @@ export function newsArticleSchema(input: NewsArticleSchemaInput) {
     license: `${SITE_URL}/terms`,
     speakable: {
       '@type': 'SpeakableSpecification',
-      cssSelector: ARTICLE_SPEAKABLE_SELECTORS,
+      cssSelector: input.speakableSelectors ?? ARTICLE_SPEAKABLE_SELECTORS,
     },
   };
 }
